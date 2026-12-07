@@ -40,7 +40,7 @@ Mỗi file chỉ có **1 người chịu trách nhiệm chính** để hạn ch�
   - Tạo cấu trúc thư mục (`include/`, `src/`, `data/`, `tests/`, `docs/`), đẩy khung header ban đầu lên nhánh `main` để 3 bạn còn lại có thể bắt tay vào làm ngay.
   - Cài đặt lớp cơ sở trừu tượng `Entity` (`include/Entity.h`).
 - [ ] **K2 — Cài đặt Class Template `Repository<T, KeyType>` (`include/Repository.h`):**
-  - Kết hợp `std::list<T>` (giữ thứ tự, xóa `O(1)`) và `std::map<KeyType, iterator>` (tra cứu khóa chính `O(log n)`).
+  - Kết hợp `list<T>` (giữ thứ tự, xóa `O(1)`) và `map<KeyType, iterator>` (tra cứu khóa chính `O(log n)`).
   - Cài đặt đầy đủ: `add`, `exists`, `findByKey`, `removeByKey`, member template `findWhere<Predicate>`, `loadFromFile`, `saveAllToFile`, `appendToFile` (tự xử lý thiếu `\n` cuối file, CRLF/LF, bỏ qua dòng trống).
 - [ ] **K3 — Nghiệp vụ Đăng nhập & Quản lý Phiếu mượn (`LibraryService`):**
   - Cài đặt khởi nạp 4 kho dữ liệu (`loadAll`) và xác thực `authenticate(user, pass)`.
@@ -49,7 +49,7 @@ Mỗi file chỉ có **1 người chịu trách nhiệm chính** để hạn ch�
 - [ ] **K4 — Tích hợp hệ thống & Review C++ Coding Standard (`AppController`, `main.cpp`):**
   - Ghép toàn bộ Menu chính và các Menu con (Đăng nhập, Sách, Phiếu mượn, Bạn đọc).
   - Cài đặt `resolveDataDirectory()` trong `main.cpp` để chạy ổn định dù gọi từ thư mục gốc hay `build/`.
-  - Review toàn bộ code của nhóm: kiểm tra header guard, 0 dòng `using namespace std;`, đặt tên chuẩn `m_` / `camelCase` / `PascalCase`, không magic number, biên dịch **0 warnings** với `g++ -std=c++17 -Wall -Wextra -Wpedantic`.
+  - Review toàn bộ code của nhóm: kiểm tra header guard, `using namespace std;` chỉ có trong `.cpp` (file `.h` ghi `std::`), đặt tên chuẩn `m_` / `camelCase` / `PascalCase`, không magic number, biên dịch **0 warnings** với `g++ -std=c++17 -Wall -Wextra -Wpedantic`.
 
 ---
 
@@ -57,11 +57,11 @@ Mỗi file chỉ có **1 người chịu trách nhiệm chính** để hạn ch�
 
 - [ ] **N1 — Xây dựng lớp OOP `Date` (`include/Date.h`, `src/Date.cpp`):**
   - Đóng gói `m_day`, `m_month`, `m_year`; kiểm tra hợp lệ ngày tháng (bao gồm năm nhuận 29/02, tháng 30/31 ngày).
-  - Cài đặt `Date::today()`, `addDays(int days)` bằng `std::tm`/`std::mktime`, `toString()` (`dd/mm/yyyy`), `fromString(...)`, toán tử so sánh (`==`, `<`, `<=`).
+  - Cài đặt `Date::today()`, `addDays(int days)` (cộng từng ngày theo số ngày của tháng, xét năm nhuận), `toString()` (`dd/mm/yyyy`), `fromString(...)`, toán tử so sánh (`==`, `<`, `<=`).
 - [ ] **N2 — Cài đặt lớp thực thể `Book` & `Loan` (`Models.h`, `Models.cpp`):**
   - Kế thừa `Entity`, đóng gói toàn bộ thuộc tính `private` (`m_...`), getter/setter hợp lệ, `getKey()`, `serialize()`, `fromFileLine(...)`.
 - [ ] **N3 — Xây dựng lớp `ConsoleUI` (`include/ConsoleUI.h`, `src/ConsoleUI.cpp`):**
-  - Hệ thống màu sắc Windows Console (`enum class ConsoleColor` dùng `<windows.h>`).
+  - Hệ thống màu sắc Windows Console (`enum class ConsoleColor`, `setColor()`, `resetColor()`, `clearScreen()` dùng `<windows.h>`) theo đúng bảng màu tại SPEC Mục 6.3.
   - Hàm vẽ khung hộp, tiêu đề, thông báo (xanh lá = thành công, đỏ = lỗi, vàng = cảnh báo), in bảng căn cột thẳng hàng (tiếng Việt không dấu).
   - Hàm nhập `User` và `Password` dùng `_getch()`: hiển thị `*` khi nhập mật khẩu, hỗ trợ `Backspace`, bỏ qua phím mũi tên/phím F (`0`/`224`), và nhấn **`ESC` thoát ngay** ở cả 2 trường.
   - Hàm template `readValidatedField<T>` hỗ trợ nhập liệu an toàn và cho phép hủy giữa chừng.
@@ -79,7 +79,7 @@ Mỗi file chỉ có **1 người chịu trách nhiệm chính** để hạn ch�
 
 - [ ] **H1 — Xây dựng `Validation` & Function Template (`include/Validation.h`, `src/Validation.cpp`):**
   - Cài đặt `trim`, `isBlank`, `containsDelimiter` (chặn `|`), `toLower`, `splitLine`.
-  - Cài đặt **Function Template** `template <typename T> bool parseNumberInRange(const std::string& raw, T minVal, T maxVal, T& outVal)` dùng chung cho `int` và `long long`.
+  - Cài đặt **Function Template** `template <typename T> bool parseNumberInRange(const string& raw, T minVal, T maxVal, T& outVal)` dùng chung cho `int` và `long long`.
 - [ ] **H2 — Cài đặt lớp thực thể `Admin` & `Reader` (`Models.h`, `Models.cpp`) + Bộ dữ liệu mẫu `data/*.txt`:**
   - Hoàn thiện 2 lớp `Admin` và `Reader` kế thừa `Entity` (serialize/deserialize khớp định dạng `|`).
   - Tạo bộ dữ liệu mẫu hợp lý và nhất quán giữa 4 file (`data/Admin.txt` ≥ 2 tài khoản, `data/Sach.txt` ≥ 8 đầu sách gồm cả sách sẵn sàng lẫn đang mượn, `data/BanDoc.txt` ≥ 5 bạn đọc, `data/PhieuMuon.txt` ≥ 3 phiếu khớp mã sách đang mượn).
@@ -127,7 +127,7 @@ Mỗi file chỉ có **1 người chịu trách nhiệm chính** để hạn ch�
 | Thời lượng | Người trình bày | Nội dung trình bày & Thao tác trên màn hình |
 |---|---|---|
 | **0:00 – 1:00** *(1 phút)* | **Vinh** *(Mở đầu)* | Chào thầy/cô, giới thiệu 4 thành viên nhóm, tên đề tài **PRO_CTDL_3 — Quản lý thư viện**, tổng quan 4 yêu cầu chấm điểm và cấu trúc 4 file dữ liệu trong thư mục `data/`. |
-| **1:00 – 2:45** *(1 phút 45s)* | **Khoa** *(Kiến trúc OOP & Template)* | Share VS Code: giải thích nhanh sơ đồ OOP (`Entity` -> `Admin`, `Book`, `Reader`, `Loan`, `Date`), giải thích **Class Template `Repository<T, KeyType>`** kết hợp `std::list` + `std::map`, và chứng minh tuân thủ **C++ Coding Standard** (build trực tiếp `g++ -Wall -Wextra -Wpedantic` ra **0 warnings**). |
+| **1:00 – 2:45** *(1 phút 45s)* | **Khoa** *(Kiến trúc OOP & Template)* | Share VS Code: giải thích nhanh sơ đồ OOP (`Entity` -> `Admin`, `Book`, `Reader`, `Loan`, `Date`), giải thích **Class Template `Repository<T, KeyType>`** kết hợp `list` + `map`, và chứng minh tuân thủ **C++ Coding Standard** (build trực tiếp `g++ -Wall -Wextra -Wpedantic` ra **0 warnings**). |
 | **2:45 – 4:30** *(1 phút 45s)* | **Nhật** *(Demo Đăng nhập & Sách)* | Chạy `library_app.exe`: demo màn hình `DANG NHAP HE THONG` (nhập sai mật khẩu có dấu `*`, thử `ESC` thoát, sau đó đăng nhập thành công); demo **Quản lý sách** (Hiển thị bảng 9 cột có màu, Thêm sách mới + mở `Sach.txt` cho thấy đã ghi nối, Tìm kiếm theo Mã/Tên/Tác giả). |
 | **4:30 – 6:00** *(1 phút 30s)* | **Hiếu** *(Demo Bạn đọc, Ràng buộc & Test)* | Demo **Quản lý bạn đọc** (Xem & Thêm bạn đọc mới vào `BanDoc.txt`), thử cố tình nhập sai ràng buộc (trùng mã sách, giá âm, xóa sách đang được mượn bị chặn); chạy `test_runner.exe` cho thấy **Pass 100%** mọi ca kiểm thử tự động. |
 | **6:00 – 7:30** *(1 phút 30s)* | **Khoa** *(Demo Mượn/Trả)* & **Vinh** *(Kết luận)* | **Khoa** demo Mượn sách (số phiếu tăng tự động, tự tính `+7` ngày) → mở `Sach.txt` & `PhieuMuon.txt` chứng minh đồng bộ → Trả sách → quay lại Xóa thành công cuốn sách vừa trả. **Vinh** tổng kết ưu điểm/hạn chế và cảm ơn thầy/cô. |

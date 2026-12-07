@@ -1,39 +1,68 @@
+#include <cstdlib>
 #include <fstream>
-#include <iostream>
 #include <string>
+#include <vector>
 
 #include "AppController.h"
+#include "ConsoleUI.h"
 #include "LibraryService.h"
 
-/// Tim thu muc data/ chua file Admin.txt, thu tu thu muc hien tai roi thu muc cha.
-/// @return "data" neu tim thay o thu muc hien tai, "../data" neu tim thay o
-/// thu muc cha, chuoi rong neu khong tim thay o dau.
-static std::string resolveDataDirectory() {
-    std::ifstream adminFile("data/Admin.txt");
-    if (adminFile.good()) {
-        return "data";
+using namespace std;
+
+namespace {
+
+const string DATA_FOLDER_NAME = "data";
+
+/// Kiem tra thu muc co chua file Admin.txt hay khong.
+bool hasAdminFile(const string& directory) {
+    ifstream file((directory + "/" + ADMIN_FILE_NAME).c_str());
+    return file.is_open();
+}
+
+/// Tim thu muc data/ khi chay tu thu muc goc, tu build/ hoac tu x64/Debug (Visual Studio).
+string resolveDataDirectory(const string& executablePath) {
+    vector<string> candidates = {DATA_FOLDER_NAME, "../" + DATA_FOLDER_NAME,
+                                 "../../" + DATA_FOLDER_NAME};
+
+    const size_t lastSlash = executablePath.find_last_of("/\\");
+    if (lastSlash != string::npos) {
+        const string executableDirectory = executablePath.substr(0, lastSlash);
+        candidates.push_back(executableDirectory + "/" + DATA_FOLDER_NAME);
+        candidates.push_back(executableDirectory + "/../" + DATA_FOLDER_NAME);
+        candidates.push_back(executableDirectory + "/../../" + DATA_FOLDER_NAME);
     }
-    std::ifstream parentAdminFile("../data/Admin.txt");
-    if (parentAdminFile.good()) {
-        return "../data";
+
+    for (const string& candidate : candidates) {
+        if (hasAdminFile(candidate)) {
+            return candidate;
+        }
     }
     return "";
 }
 
-int main() {
-    const std::string dataDirectory = resolveDataDirectory();
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    ConsoleUI ui;
+    const string executablePath = argc > 0 ? argv[0] : "";
+    const string dataDirectory = resolveDataDirectory(executablePath);
     if (dataDirectory.empty()) {
-        std::cerr << "Khong tim thay thu muc data/. "
-                  << "Hay chay chuong trinh tu thu muc goc cua du an." << '\n';
-        return 1;
+        ui.printTitleBox("LOI KHOI DONG");
+        ui.printError("Khong tim thay thu muc data/ chua file Admin.txt.");
+        ui.printHint("Hay chay chuong trinh tu thu muc goc cua project hoac thu muc build/.");
+        ui.waitForKey();
+        return EXIT_FAILURE;
     }
+
     LibraryService service(dataDirectory);
-    if (!service.loadAll()) {
-        std::cerr << "Khong the tai du lieu tu thu muc data. "
-                  << "Kiem tra lai cac file du lieu." << '\n';
-        return 1;
+    const ServiceResult loadResult = service.loadAll();
+    if (!loadResult.isSuccess()) {
+        ui.printTitleBox("LOI KHOI DONG");
+        ui.printError(loadResult.getMessage());
+        ui.waitForKey();
+        return EXIT_FAILURE;
     }
-    AppController controller(service);
-    controller.run();
-    return 0;
+
+    AppController app(service, ui);
+    return app.run(loadResult.getMessage());
 }

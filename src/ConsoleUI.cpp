@@ -1,541 +1,325 @@
-#include "ConsoleUI.h"
-
-#include <chrono>
-#include <cstdio>
-#include <cstdlib>
-#include <iomanip>
-#include <iostream>
-#include <thread>
-#include <vector>
-
 #ifdef _WIN32
-#include <conio.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
+#include <conio.h>
 #else
-#include <poll.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
 
+#include "ConsoleUI.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+
+using namespace std;
+
 namespace {
 
-// Chieu rong khung tieu de (bao gom 2 dau '*' hai ben).
-constexpr int HEADER_WIDTH = 30;
-// Chieu rong phan chu ben trong khung tieu de.
-constexpr int HEADER_INNER_WIDTH = 28;
-// Thoi gian cho (ms) de phan biet phim ESC don voi chuoi phim mui ten (ESC [ A...).
-constexpr int ESCAPE_SEQUENCE_TIMEOUT_MS = 50;
-// Khoang ma ASCII cua ky tu in duoc.
-constexpr int PRINTABLE_MIN = 32;
-constexpr int PRINTABLE_MAX = 126;
+constexpr int KEY_ESCAPE = 27;
+constexpr int KEY_BACKSPACE = 8;
+constexpr int KEY_DELETE_ASCII = 127;
+constexpr int KEY_ENTER_CR = 13;
+constexpr int KEY_ENTER_LF = 10;
+constexpr int KEY_END_OF_INPUT = -1;
+constexpr int FIRST_PRINTABLE_CHARACTER = 32;
+constexpr int LAST_PRINTABLE_CHARACTER = 126;
 
-// Do rong cac cot cua bang sach.
-constexpr int BOOK_CODE_WIDTH = 8;
-constexpr int BOOK_TITLE_WIDTH = 22;
-constexpr int BOOK_AUTHOR_WIDTH = 16;
-constexpr int BOOK_PUBLISHER_WIDTH = 12;
-constexpr int BOOK_PRICE_WIDTH = 10;
-constexpr int BOOK_YEAR_WIDTH = 6;
-constexpr int BOOK_PAGE_WIDTH = 9;
-constexpr int BOOK_DATE_WIDTH = 12;
-constexpr int BOOK_STATUS_WIDTH = 16;
+constexpr int TITLE_BOX_WIDTH = 50;
+constexpr int BOX_BORDER_WIDTH = 2;
+constexpr int HALF = 2;
+constexpr int CELL_PADDING = 2;
+constexpr int MIN_TRUNCATE_WIDTH = 3;
+const string LEFT_MARGIN = "  ";
+const string ELLIPSIS = "...";
+constexpr char BOX_CHARACTER = '*';
+constexpr char MASK_CHARACTER = '*';
 
-// Do rong cac cot cua bang ban doc.
-constexpr int READER_CODE_WIDTH = 10;
-constexpr int READER_NAME_WIDTH = 30;
-constexpr int READER_DATE_WIDTH = 12;
-
-// Do rong cac cot cua bang phieu muon.
-constexpr int LOAN_NUMBER_WIDTH = 9;
-constexpr int LOAN_READER_WIDTH = 12;
-constexpr int LOAN_BOOK_WIDTH = 10;
-constexpr int LOAN_BORROW_DATE_WIDTH = 12;
-constexpr int LOAN_DUE_DATE_WIDTH = 13;
-constexpr int LOAN_STATUS_WIDTH = 12;
-
-/// Cat chuoi ve toi da width ky tu de giu bang khong vo cot.
-std::string fitText(const std::string& text, std::size_t width) {
-    if (text.size() <= width) {
-        return text;
-    }
-    return text.substr(0, width);
-}
-
-/// In duong gach ngang dai bang tong do rong cac cot cong khoang phan cach.
-void printSeparator(const std::vector<int>& widths) {
-    int totalWidth = 0;
-    for (const int width : widths) {
-        totalWidth += width;
-    }
-    totalWidth += 3 * (static_cast<int>(widths.size()) - 1);
-    std::cout << std::string(static_cast<std::size_t>(totalWidth), '-') << '\n';
-}
-
-// So khung hinh cua hieu ung muon/tra sach.
-constexpr int ANIMATION_FRAMES = 6;
-// Thoi gian dung (ms) giua hai khung hinh lien tiep.
-constexpr int ANIMATION_FRAME_DELAY_MS = 150;
-// Buoc dich ngang (so cot) cua quyen sach giua hai khung hinh.
-constexpr int ANIMATION_STEP_COLUMNS = 7;
-// Do rong cua phan chu ben trong quyen sach (khong tinh vien hai ben).
-constexpr int ANIMATION_BOOK_INNER_WIDTH = 11;
-// Do rong toi da cua ten sach in giua quyen sach.
-constexpr std::size_t ANIMATION_TITLE_WIDTH = 9;
-
-/// Tam dung thuc thi trong so mili giay cho truoc (khong doc phim).
-void sleepMs(int milliseconds) {
 #ifdef _WIN32
-    Sleep(static_cast<DWORD>(milliseconds));
-#else
-    std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+/// Ma tien to cua phim mui ten / F1-F12 khi doc bang _getch().
+constexpr int KEY_EXTENDED_PREFIX = 0;
+constexpr int KEY_EXTENDED_PREFIX_E0 = 224;
 #endif
-}
 
-/// Ve quyen sach ASCII rong 13 ky tu tai cot offset, ten sach in o dong giua.
-void drawBook(int offset, const std::string& title) {
-    const std::string pad(static_cast<std::size_t>(offset), ' ');
-    const std::string label = fitText(title, ANIMATION_TITLE_WIDTH);
-    const std::string top =
-        " " + std::string(ANIMATION_BOOK_INNER_WIDTH, '_') + " ";
-    const std::string empty =
-        "|" + std::string(ANIMATION_BOOK_INNER_WIDTH, ' ') + "|";
-    const std::string bottom =
-        "|" + std::string(ANIMATION_BOOK_INNER_WIDTH, '_') + "|";
-    std::cout << pad << top << '\n'
-              << pad << empty << '\n'
-              << pad << "|" << ' ' << std::left
-              << std::setw(static_cast<int>(ANIMATION_TITLE_WIDTH)) << label
-              << " |\n"
-              << pad << empty << '\n'
-              << pad << bottom << '\n';
-    std::cout << std::right;
+#ifndef _WIN32
+/// Ma mau ANSI tuong ung khi chay tren Linux/macOS (phuc vu phat trien & kiem thu).
+const char* toAnsiCode(ConsoleColor color) {
+    switch (color) {
+        case ConsoleColor::BLACK: return "\033[0;30m";
+        case ConsoleColor::BLUE: return "\033[0;34m";
+        case ConsoleColor::GREEN: return "\033[0;32m";
+        case ConsoleColor::CYAN: return "\033[0;36m";
+        case ConsoleColor::RED: return "\033[0;31m";
+        case ConsoleColor::MAGENTA: return "\033[0;35m";
+        case ConsoleColor::YELLOW: return "\033[0;33m";
+        case ConsoleColor::LIGHT_GRAY: return "\033[0;37m";
+        case ConsoleColor::GRAY: return "\033[0;90m";
+        case ConsoleColor::LIGHT_BLUE: return "\033[0;94m";
+        case ConsoleColor::LIGHT_GREEN: return "\033[0;92m";
+        case ConsoleColor::LIGHT_CYAN: return "\033[0;96m";
+        case ConsoleColor::LIGHT_RED: return "\033[0;91m";
+        case ConsoleColor::LIGHT_MAGENTA: return "\033[0;95m";
+        case ConsoleColor::LIGHT_YELLOW: return "\033[0;93m";
+        case ConsoleColor::WHITE: return "\033[0;97m";
+        case ConsoleColor::WHITE_ON_BLUE: return "\033[0;97;44m";
+    }
+    return "\033[0m";
 }
-
-/// Ve ke sach tinh dung duoi hieu ung tra sach.
-void drawShelf() {
-    std::cout << "  ________________________________________\n"
-              << " | [SACH] [     ] [     ] [     ] [     ] |\n"
-              << " |________________________________________|\n";
-}
+#endif
 
 }  // namespace
 
-void ConsoleUI::setColor(ConsoleColor color) {
+ConsoleUI::ConsoleUI() {
+    resetColor();
+}
+
+ConsoleUI::~ConsoleUI() {
+    resetColor();
+}
+
+void ConsoleUI::setColor(ConsoleColor color) const {
+    cout.flush();
 #ifdef _WIN32
-    WORD attribute = 7;
-    switch (color) {
-        case ConsoleColor::Default:
-            attribute = 7;
-            break;
-        case ConsoleColor::Green:
-            attribute = 10;
-            break;
-        case ConsoleColor::Red:
-            attribute = 12;
-            break;
-        case ConsoleColor::Yellow:
-            attribute = 14;
-            break;
-        case ConsoleColor::Cyan:
-            attribute = 11;
-            break;
-        case ConsoleColor::White:
-            attribute = 15;
-            break;
-    }
-    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), attribute);
+    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), static_cast<WORD>(color));
 #else
-    switch (color) {
-        case ConsoleColor::Default:
-            std::cout << "\033[0m";
-            break;
-        case ConsoleColor::Green:
-            std::cout << "\033[32m";
-            break;
-        case ConsoleColor::Red:
-            std::cout << "\033[31m";
-            break;
-        case ConsoleColor::Yellow:
-            std::cout << "\033[33m";
-            break;
-        case ConsoleColor::Cyan:
-            std::cout << "\033[36m";
-            break;
-        case ConsoleColor::White:
-            std::cout << "\033[37m";
-            break;
-    }
-    std::cout << std::flush;
+    cout << toAnsiCode(color);
 #endif
 }
 
-void ConsoleUI::resetColor() {
-    setColor(ConsoleColor::Default);
-}
-
-void ConsoleUI::clearScreen() {
+void ConsoleUI::resetColor() const {
 #ifdef _WIN32
-    (void)std::system("cls");
+    setColor(ConsoleColor::LIGHT_GRAY);
 #else
-    std::cout << "\033[2J\033[H" << std::flush;
+    cout << "\033[0m";
+    cout.flush();
 #endif
 }
 
-void ConsoleUI::printHeader(const std::string& title) {
-    setColor(ConsoleColor::Cyan);
-    const std::string border(static_cast<std::size_t>(HEADER_WIDTH), '*');
-    std::cout << border << '\n';
-    const std::string text = fitText(title, static_cast<std::size_t>(HEADER_INNER_WIDTH));
-    const std::size_t totalPad =
-        static_cast<std::size_t>(HEADER_INNER_WIDTH) - text.size();
-    const std::size_t leftPad = totalPad / 2;
-    const std::size_t rightPad = totalPad - leftPad;
-    std::cout << '*' << std::string(leftPad, ' ') << text << std::string(rightPad, ' ')
-              << '*' << '\n';
-    std::cout << border << '\n';
+void ConsoleUI::clearScreen() const {
+    cout.flush();
+#ifdef _WIN32
+    system("cls");
+#else
+    cout << "\033[2J\033[H";
+    cout.flush();
+#endif
+}
+
+void ConsoleUI::setWindowTitle(const string& title) const {
+#ifdef _WIN32
+    SetConsoleTitleA(title.c_str());
+#else
+    cout << "\033]0;" << title << "\007";
+#endif
+}
+
+void ConsoleUI::printTitleBox(const string& title) const {
+    const int innerWidth = TITLE_BOX_WIDTH - BOX_BORDER_WIDTH;
+    const string shownTitle = fitText(title, innerWidth);
+    const int freeSpace = innerWidth - static_cast<int>(shownTitle.size());
+    const int leftSpace = freeSpace / HALF;
+    const int rightSpace = freeSpace - leftSpace;
+
+    setColor(ConsoleColor::LIGHT_CYAN);
+    cout << '\n' << LEFT_MARGIN << string(TITLE_BOX_WIDTH, BOX_CHARACTER) << '\n';
+    cout << LEFT_MARGIN << BOX_CHARACTER << string(leftSpace, ' ') << shownTitle
+         << string(rightSpace, ' ') << BOX_CHARACTER << '\n';
+    cout << LEFT_MARGIN << string(TITLE_BOX_WIDTH, BOX_CHARACTER) << '\n';
     resetColor();
+    cout << '\n';
 }
 
-void ConsoleUI::printSuccess(const std::string& message) {
-    setColor(ConsoleColor::Green);
-    std::cout << message << '\n';
+void ConsoleUI::printLine(const string& text, ConsoleColor color) const {
+    setColor(color);
+    cout << LEFT_MARGIN << text;
     resetColor();
+    cout << '\n';
 }
 
-void ConsoleUI::printError(const std::string& message) {
-    setColor(ConsoleColor::Red);
-    std::cout << message << '\n';
+void ConsoleUI::printEmptyLine() const {
+    cout << '\n';
+}
+
+void ConsoleUI::printSuccess(const string& message) const {
+    printLine("[OK] " + message, ConsoleColor::LIGHT_GREEN);
+}
+
+void ConsoleUI::printError(const string& message) const {
+    printLine("[LOI] " + message, ConsoleColor::LIGHT_RED);
+}
+
+void ConsoleUI::printWarning(const string& message) const {
+    printLine("[!] " + message, ConsoleColor::YELLOW);
+}
+
+void ConsoleUI::printInfo(const string& message) const {
+    printLine(message, ConsoleColor::LIGHT_CYAN);
+}
+
+void ConsoleUI::printHint(const string& message) const {
+    printLine(message, ConsoleColor::GRAY);
+}
+
+void ConsoleUI::printMenuItem(const string& key, const string& text) const {
+    cout << LEFT_MARGIN;
+    setColor(ConsoleColor::LIGHT_YELLOW);
+    cout << "[" << key << "] ";
+    setColor(ConsoleColor::WHITE);
+    cout << text;
     resetColor();
+    cout << '\n';
 }
 
-void ConsoleUI::printWarning(const std::string& message) {
-    setColor(ConsoleColor::Yellow);
-    std::cout << message << '\n';
+string ConsoleUI::fitText(const string& text, int width) {
+    if (width <= 0) {
+        return "";
+    }
+    const size_t maxLength = static_cast<size_t>(width);
+    if (text.size() <= maxLength) {
+        return text;
+    }
+    if (width <= MIN_TRUNCATE_WIDTH) {
+        return text.substr(0, maxLength);
+    }
+    return text.substr(0, maxLength - ELLIPSIS.size()) + ELLIPSIS;
+}
+
+void ConsoleUI::printTable(const vector<string>& headers, const vector<int>& widths,
+                           const vector<vector<TableCell>>& rows) const {
+    string border = "+";
+    for (const int width : widths) {
+        border += string(static_cast<size_t>(width + CELL_PADDING), '-') + "+";
+    }
+
+    // Duong ke tren
+    setColor(ConsoleColor::GRAY);
+    cout << LEFT_MARGIN << border << '\n';
     resetColor();
-}
 
-void ConsoleUI::printInfo(const std::string& message) {
-    std::cout << message << '\n';
-}
+    // Dong tieu de cot: chu trang tren nen xanh duong
+    cout << LEFT_MARGIN;
+    setColor(ConsoleColor::WHITE_ON_BLUE);
+    cout << "|";
+    for (size_t column = 0; column < headers.size() && column < widths.size(); ++column) {
+        const string cellText = fitText(headers[column], widths[column]);
+        cout << ' ' << cellText
+             << string(static_cast<size_t>(widths[column]) - cellText.size(), ' ') << " |";
+    }
+    resetColor();
+    cout << '\n';
 
-void ConsoleUI::playBorrowAnimation(const std::string& tenSach) {
-    for (int frame = 0; frame < ANIMATION_FRAMES; ++frame) {
-        clearScreen();
-        printHeader("MUON SACH");
-        setColor(ConsoleColor::Yellow);
-        drawBook(frame * ANIMATION_STEP_COLUMNS, tenSach);
+    setColor(ConsoleColor::GRAY);
+    cout << LEFT_MARGIN << border << '\n';
+    resetColor();
+
+    // Cac dong du lieu: moi o co mau rieng
+    for (const vector<TableCell>& row : rows) {
+        cout << LEFT_MARGIN;
+        for (size_t column = 0; column < widths.size(); ++column) {
+            setColor(ConsoleColor::GRAY);
+            cout << "| ";
+            const TableCell cell =
+                column < row.size() ? row[column] : TableCell{"", ConsoleColor::WHITE};
+            const string cellText = fitText(cell.text, widths[column]);
+            setColor(cell.color);
+            cout << cellText << string(static_cast<size_t>(widths[column]) - cellText.size(), ' ')
+                 << ' ';
+        }
+        setColor(ConsoleColor::GRAY);
+        cout << "|";
         resetColor();
-        std::cout << '\n';
-        std::cout << "KE SACH  ---------------------->  BAN DOC\n";
-        std::cout << "Dang xuat phieu muon"
-                  << std::string(static_cast<std::size_t>(frame % 3) + 1, '.')
-                  << '\n'
-                  << std::flush;
-        sleepMs(ANIMATION_FRAME_DELAY_MS);
+        cout << '\n';
     }
-    clearScreen();
-    printHeader("MUON SACH");
-    setColor(ConsoleColor::Yellow);
-    drawBook((ANIMATION_FRAMES - 1) * ANIMATION_STEP_COLUMNS, tenSach);
+
+    setColor(ConsoleColor::GRAY);
+    cout << LEFT_MARGIN << border << '\n';
     resetColor();
-    std::cout << '\n';
-    std::cout << "KE SACH  ---------------------->  BAN DOC\n";
-    std::cout << "Sach da den tay ban doc!\n";
 }
 
-void ConsoleUI::playReturnAnimation(const std::string& tenSach) {
-    for (int frame = 0; frame < ANIMATION_FRAMES; ++frame) {
-        clearScreen();
-        printHeader("TRA SACH");
-        setColor(ConsoleColor::Cyan);
-        drawBook((ANIMATION_FRAMES - 1 - frame) * ANIMATION_STEP_COLUMNS, tenSach);
-        resetColor();
-        std::cout << '\n';
-        drawShelf();
-        std::cout << "Dang cat sach len ke"
-                  << std::string(static_cast<std::size_t>(frame % 3) + 1, '.')
-                  << '\n'
-                  << std::flush;
-        sleepMs(ANIMATION_FRAME_DELAY_MS);
-    }
-    clearScreen();
-    printHeader("TRA SACH");
-    setColor(ConsoleColor::Cyan);
-    drawBook(0, tenSach);
-    resetColor();
-    std::cout << '\n';
-    drawShelf();
-    std::cout << "Sach da ve ke!\n";
-}
-
-void ConsoleUI::pause() {
-    std::cout << "Nhan phim bat ky de tiep tuc..." << std::flush;
-    (void)readKey();
-    std::cout << '\n';
-}
-
-int ConsoleUI::readKey() {
+int ConsoleUI::readKey() const {
+    cout.flush();
 #ifdef _WIN32
-    const int first = _getch();
-    if (first == EOF) {
-        return ESC_KEY;
-    }
-    if (first == 0 || first == 224) {
-        // Phim chuc nang / phim mui ten: doc them ma quet roi bo qua.
-        (void)_getch();
-        return -1;
-    }
-    if (first == 13) {
-        return '\n';
-    }
-    if (first == ESC_KEY || first == BACKSPACE_KEY) {
-        return first;
-    }
-    if (first >= PRINTABLE_MIN && first <= PRINTABLE_MAX) {
-        return first;
-    }
-    return -1;
+    return _getch();
 #else
-    struct termios oldSettings {};
-    if (tcgetattr(STDIN_FILENO, &oldSettings) != 0) {
-        // stdin khong phai terminal (vi du bi pipe): doc kieu dong bo thong thuong.
-        const int fallback = std::cin.get();
-        if (fallback == EOF) {
-            return ESC_KEY;
-        }
-        if (fallback == '\n') {
-            return '\n';
-        }
-        if (fallback == 127) {
-            return BACKSPACE_KEY;
-        }
-        if (fallback >= PRINTABLE_MIN && fallback <= PRINTABLE_MAX) {
-            return fallback;
-        }
-        return -1;
+    if (!isatty(STDIN_FILENO)) {
+        const int character = getchar();
+        return character == EOF ? KEY_END_OF_INPUT : character;
     }
-    struct termios newSettings = oldSettings;
-    newSettings.c_lflag &= ~(ICANON | ECHO);
-    newSettings.c_cc[VMIN] = 1;
-    newSettings.c_cc[VTIME] = 0;
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &newSettings) != 0) {
-        return -1;
-    }
-    unsigned char byte = 0;
-    const ssize_t readCount = ::read(STDIN_FILENO, &byte, 1);
-    (void)tcsetattr(STDIN_FILENO, TCSANOW, &oldSettings);
-    if (readCount == 0) {
-        return ESC_KEY;
-    }
-    if (readCount != 1) {
-        return -1;
-    }
-    if (byte == 27) {
-        // Co the la ESC don hoac mo dau chuoi phim mui ten (ESC [ A...):
-        // cho them mot chut roi kiem tra co byte tiep theo khong.
-        struct pollfd pfd {};
-        pfd.fd = STDIN_FILENO;
-        pfd.events = POLLIN;
-        const int ready = poll(&pfd, 1, ESCAPE_SEQUENCE_TIMEOUT_MS);
-        if (ready <= 0) {
-            return ESC_KEY;
-        }
-        // Bo het cac byte con lai cua chuoi escape roi bo qua phim nay.
-        unsigned char discard = 0;
-        while (poll(&pfd, 1, 0) > 0) {
-            if (::read(STDIN_FILENO, &discard, 1) != 1) {
-                break;
-            }
-        }
-        return -1;
-    }
-    if (byte == 10) {
-        return '\n';
-    }
-    if (byte == 127) {
-        // Phim Backspace tren Linux thuong gui DEL (127).
-        return BACKSPACE_KEY;
-    }
-    if (byte == BACKSPACE_KEY) {
-        return BACKSPACE_KEY;
-    }
-    if (byte >= PRINTABLE_MIN && byte <= PRINTABLE_MAX) {
-        return static_cast<int>(byte);
-    }
-    return -1;
+    termios oldSettings;
+    tcgetattr(STDIN_FILENO, &oldSettings);
+    termios rawSettings = oldSettings;
+    rawSettings.c_lflag &= static_cast<tcflag_t>(~(ICANON | ECHO));
+    tcsetattr(STDIN_FILENO, TCSANOW, &rawSettings);
+    const int character = getchar();
+    tcsetattr(STDIN_FILENO, TCSANOW, &oldSettings);
+    return character == EOF ? KEY_END_OF_INPUT : character;
 #endif
 }
 
-bool ConsoleUI::readLine(const std::string& prompt, std::string& outValue) {
-    outValue.clear();
-    std::cout << prompt << std::flush;
+bool ConsoleUI::readLine(const string& prompt, string& outText, bool isMasked) const {
+    cout << LEFT_MARGIN;
+    setColor(ConsoleColor::YELLOW);
+    cout << prompt;
+    setColor(ConsoleColor::WHITE);
+
+    string text;
     while (true) {
         const int key = readKey();
-        if (key == -1) {
-            continue;
-        }
-        if (key == ESC_KEY) {
-            std::cout << '\n';
+        if (key == KEY_END_OF_INPUT || key == KEY_ESCAPE) {
+            resetColor();
+            cout << '\n';
             return false;
         }
-        if (key == '\n') {
-            std::cout << '\n';
-            return true;
+#ifdef _WIN32
+        if (key == KEY_EXTENDED_PREFIX || key == KEY_EXTENDED_PREFIX_E0) {
+            readKey();  // bo qua ma thu 2 cua phim mui ten / F1-F12
+            continue;
         }
-        if (key == BACKSPACE_KEY) {
-            if (!outValue.empty()) {
-                outValue.pop_back();
-                std::cout << "\b \b" << std::flush;
+#endif
+        if (key == KEY_ENTER_CR || key == KEY_ENTER_LF) {
+            break;
+        }
+        if (key == KEY_BACKSPACE || key == KEY_DELETE_ASCII) {
+            if (!text.empty()) {
+                text.erase(text.size() - 1);
+                cout << "\b \b";
             }
             continue;
         }
-        outValue.push_back(static_cast<char>(key));
-        std::cout << static_cast<char>(key) << std::flush;
+        if (key >= FIRST_PRINTABLE_CHARACTER && key <= LAST_PRINTABLE_CHARACTER) {
+            const char character = static_cast<char>(key);
+            text += character;
+            cout << (isMasked ? MASK_CHARACTER : character);
+        }
     }
+
+    resetColor();
+    cout << '\n';
+    outText = text;
+    return true;
 }
 
-bool ConsoleUI::readPassword(const std::string& prompt, std::string& outValue) {
-    outValue.clear();
-    std::cout << prompt << std::flush;
-    while (true) {
-        const int key = readKey();
-        if (key == -1) {
-            continue;
+void ConsoleUI::waitForKey() const {
+    cout << '\n';
+    printHint("Nhan phim bat ky de tiep tuc...");
+    const int key = readKey();
+#ifdef _WIN32
+    if (key == KEY_EXTENDED_PREFIX || key == KEY_EXTENDED_PREFIX_E0) {
+        readKey();
+    }
+#else
+    if (key != KEY_END_OF_INPUT && key != KEY_ENTER_LF && !isatty(STDIN_FILENO)) {
+        // Khi doc tu file/pipe: bo phan con lai cua dong.
+        int rest = getchar();
+        while (rest != EOF && rest != KEY_ENTER_LF) {
+            rest = getchar();
         }
-        if (key == ESC_KEY) {
-            std::cout << '\n';
-            return false;
-        }
-        if (key == '\n') {
-            std::cout << '\n';
-            return true;
-        }
-        if (key == BACKSPACE_KEY) {
-            if (!outValue.empty()) {
-                outValue.pop_back();
-                std::cout << "\b \b" << std::flush;
-            }
-            continue;
-        }
-        outValue.push_back(static_cast<char>(key));
-        std::cout << '*' << std::flush;
     }
-}
-
-void ConsoleUI::printBookTable(const std::list<Book>& books) {
-    if (books.empty()) {
-        printInfo("Chua co sach nao.");
-        return;
-    }
-    const std::vector<int> widths = {BOOK_CODE_WIDTH, BOOK_TITLE_WIDTH,
-                                     BOOK_AUTHOR_WIDTH, BOOK_PUBLISHER_WIDTH,
-                                     BOOK_PRICE_WIDTH, BOOK_YEAR_WIDTH,
-                                     BOOK_PAGE_WIDTH, BOOK_DATE_WIDTH,
-                                     BOOK_STATUS_WIDTH};
-    std::cout << std::left << std::setw(BOOK_CODE_WIDTH) << "Ma sach" << " | "
-              << std::setw(BOOK_TITLE_WIDTH) << "Ten sach" << " | "
-              << std::setw(BOOK_AUTHOR_WIDTH) << "Tac gia" << " | "
-              << std::setw(BOOK_PUBLISHER_WIDTH) << "NXB" << " | "
-              << std::right << std::setw(BOOK_PRICE_WIDTH) << "Gia ban" << " | "
-              << std::setw(BOOK_YEAR_WIDTH) << "Nam" << " | "
-              << std::setw(BOOK_PAGE_WIDTH) << "So trang" << " | "
-              << std::left << std::setw(BOOK_DATE_WIDTH) << "Ngay nhap" << " | "
-              << std::setw(BOOK_STATUS_WIDTH) << "Tinh trang" << '\n';
-    printSeparator(widths);
-    for (const Book& book : books) {
-        std::cout << std::left << std::setw(BOOK_CODE_WIDTH)
-                  << fitText(book.getMaSach(), static_cast<std::size_t>(BOOK_CODE_WIDTH))
-                  << " | " << std::setw(BOOK_TITLE_WIDTH)
-                  << fitText(book.getTenSach(), static_cast<std::size_t>(BOOK_TITLE_WIDTH))
-                  << " | " << std::setw(BOOK_AUTHOR_WIDTH)
-                  << fitText(book.getTacGia(), static_cast<std::size_t>(BOOK_AUTHOR_WIDTH))
-                  << " | " << std::setw(BOOK_PUBLISHER_WIDTH)
-                  << fitText(book.getNhaXuatBan(),
-                             static_cast<std::size_t>(BOOK_PUBLISHER_WIDTH))
-                  << " | " << std::right << std::setw(BOOK_PRICE_WIDTH) << book.getGiaBan()
-                  << " | " << std::setw(BOOK_YEAR_WIDTH) << book.getNamPhatHanh() << " | "
-                  << std::setw(BOOK_PAGE_WIDTH) << book.getSoTrang() << " | " << std::left
-                  << std::setw(BOOK_DATE_WIDTH) << book.getNgayNhapKho().toString() << " | ";
-        if (book.getTinhTrang() == 0) {
-            setColor(ConsoleColor::Green);
-            std::cout << std::left << std::setw(BOOK_STATUS_WIDTH) << "San sang";
-        } else {
-            // In day du "Dang muon (phieu N)" ke ca khi dai hon cot 16 ky tu,
-            // de khong lam mat so phieu muon quan trong.
-            setColor(ConsoleColor::Yellow);
-            std::cout << std::left << "Dang muon (phieu " << book.getTinhTrang() << ")";
-        }
-        resetColor();
-        std::cout << '\n';
-    }
-}
-
-void ConsoleUI::printReaderTable(const std::list<Reader>& readers) {
-    if (readers.empty()) {
-        printInfo("Chua co ban doc nao.");
-        return;
-    }
-    const std::vector<int> widths = {READER_CODE_WIDTH, READER_NAME_WIDTH,
-                                     READER_DATE_WIDTH};
-    std::cout << std::left << std::setw(READER_CODE_WIDTH) << "Ma ban doc" << " | "
-              << std::setw(READER_NAME_WIDTH) << "Ho ten" << " | "
-              << std::setw(READER_DATE_WIDTH) << "Ngay dang ky" << '\n';
-    printSeparator(widths);
-    for (const Reader& reader : readers) {
-        std::cout << std::left << std::setw(READER_CODE_WIDTH)
-                  << fitText(reader.getMaBanDoc(),
-                             static_cast<std::size_t>(READER_CODE_WIDTH))
-                  << " | " << std::setw(READER_NAME_WIDTH)
-                  << fitText(reader.getHoTen(), static_cast<std::size_t>(READER_NAME_WIDTH))
-                  << " | " << std::setw(READER_DATE_WIDTH)
-                  << reader.getNgayDangKy().toString() << '\n';
-    }
-}
-
-void ConsoleUI::printLoanTable(const std::list<Loan>& loans) {
-    if (loans.empty()) {
-        printInfo("Chua co phieu muon nao.");
-        return;
-    }
-    const std::vector<int> widths = {LOAN_NUMBER_WIDTH, LOAN_READER_WIDTH,
-                                     LOAN_BOOK_WIDTH, LOAN_BORROW_DATE_WIDTH,
-                                     LOAN_DUE_DATE_WIDTH, LOAN_STATUS_WIDTH};
-    std::cout << std::left << std::setw(LOAN_NUMBER_WIDTH) << "So phieu" << " | "
-              << std::setw(LOAN_READER_WIDTH) << "Ma ban doc" << " | "
-              << std::setw(LOAN_BOOK_WIDTH) << "Ma sach" << " | "
-              << std::setw(LOAN_BORROW_DATE_WIDTH) << "Ngay muon" << " | "
-              << std::setw(LOAN_DUE_DATE_WIDTH) << "Ngay phai tra" << " | "
-              << std::setw(LOAN_STATUS_WIDTH) << "Tinh trang" << '\n';
-    printSeparator(widths);
-    for (const Loan& loan : loans) {
-        std::cout << std::right << std::setw(LOAN_NUMBER_WIDTH) << loan.getSoPhieuMuon()
-                  << " | " << std::left << std::setw(LOAN_READER_WIDTH)
-                  << fitText(loan.getMaBanDoc(), static_cast<std::size_t>(LOAN_READER_WIDTH))
-                  << " | " << std::setw(LOAN_BOOK_WIDTH)
-                  << fitText(loan.getMaSach(), static_cast<std::size_t>(LOAN_BOOK_WIDTH))
-                  << " | " << std::setw(LOAN_BORROW_DATE_WIDTH)
-                  << loan.getNgayMuon().toString() << " | "
-                  << std::setw(LOAN_DUE_DATE_WIDTH) << loan.getNgayPhaiTra().toString()
-                  << " | ";
-        if (loan.getTinhTrang() == 0) {
-            setColor(ConsoleColor::Green);
-            std::cout << std::left << std::setw(LOAN_STATUS_WIDTH) << "Da tra";
-        } else {
-            setColor(ConsoleColor::Yellow);
-            std::cout << std::left << std::setw(LOAN_STATUS_WIDTH) << "Dang muon";
-        }
-        resetColor();
-        std::cout << '\n';
-    }
-}
-
-bool ConsoleUI::askContinue() {
-    std::cout << "[1] Tiep tuc chuc nang khac  [0] Thoat chuong trinh\n";
-    int choice = 0;
-    if (!readValidatedField<int>("Lua chon: ",
-                                 "Lua chon khong hop le. Vui long nhap 0 hoac 1.", 0, 1,
-                                 choice)) {
-        return false;
-    }
-    return choice == 1;
+#endif
 }

@@ -8,8 +8,8 @@ Xây dựng chương trình Console C++ quản lý hoạt động hằng ngày c
 | Hạng mục | Trọng số | Yêu cầu bắt buộc để đạt điểm tối đa |
 |---|---|---|
 | **Hướng đối tượng (OOP) & Template** | **2 điểm** | Toàn bộ hệ thống cài đặt theo chuẩn OOP (đóng gói, kế thừa, đa hình, `const`-correctness) và có sử dụng **Class Template + Function Template** thực chất. Làm theo hướng khác bị trừ 2 điểm. |
-| **Tuân thủ C++ Coding Standard** | **1 điểm** | Thống nhất quy ước đặt tên, header guard, không `using namespace std;` toàn cục, tránh magic number, tách rõ `.h`/`.cpp`, biên dịch 0 warnings. Không tuân thủ bị trừ 1 điểm. |
-| **Chức năng & Ràng buộc dữ liệu** | **5 điểm** | Thực hiện đầy đủ mọi chức năng và ràng buộc dữ liệu (đăng nhập, quản lý sách, quản lý bạn đọc, mượn/trả sách, tìm kiếm sách, lưu file đồng bộ, xử lý lỗi & màu sắc). Thiếu bị trừ 0.5–1 điểm/mục. |
+| **Tuân thủ C++ Coding Standard** | **1 điểm** | Thống nhất quy ước đặt tên, header guard, `using namespace std;` chỉ trong file `.cpp` (file `.h` ghi `std::`), tránh magic number, tách rõ `.h`/`.cpp`, biên dịch 0 warnings. Không tuân thủ bị trừ 1 điểm. |
+| **Chức năng & Ràng buộc dữ liệu** | **5 điểm** | Thực hiện đầy đủ mọi chức năng và ràng buộc dữ liệu (đăng nhập, quản lý sách, quản lý bạn đọc, mượn/trả sách, tìm kiếm sách, lưu file đồng bộ, xử lý lỗi & màu sắc theo Mục 6.3). Thiếu bị trừ 0.5–1 điểm/mục. |
 | **Báo cáo Word & Video báo cáo** | **2 điểm** | Báo cáo Word (`.docx`, 1 điểm) + Video demo/báo cáo project nhóm 2–5 sinh viên (1 điểm). |
 
 ### Quy ước ngôn ngữ hiển thị
@@ -22,16 +22,16 @@ Xây dựng chương trình Console C++ quản lý hoạt động hằng ngày c
 
 - **Ngôn ngữ:** C++17 (viết theo chuẩn portable, tương thích `g++` MSYS2 UCRT64, Visual Studio MSVC và Dev-C++).
 - **Thiết kế Hướng đối tượng (OOP):**
-  - **Lớp cơ sở trừu tượng (`Entity`):** Khai báo hủy ảo (`virtual ~Entity() = default;`), phương thức thuần ảo `virtual std::string serialize() const = 0;` và `virtual std::string getEntityType() const = 0;`.
+  - **Lớp cơ sở trừu tượng (`Entity`):** Khai báo hủy ảo (`virtual ~Entity() = default;`), phương thức thuần ảo `virtual string serialize() const = 0;` và `virtual string getEntityType() const = 0;`.
   - **Các lớp thực thể kế thừa `Entity`:** `Admin`, `Book`, `Reader`, `Loan` — đóng gói toàn bộ dữ liệu trong `private` (tiền tố `m_`), cung cấp constructor, getter/setter có kiểm tra hợp lệ, phương thức `getKey()`, `serialize()`, và `static bool fromFileLine(...)`.
   - **Lớp giá trị `Date`:** Đóng gói `m_day`, `m_month`, `m_year`; tự động kiểm tra hợp lệ lịch thực (kể cả năm nhuận); hỗ trợ `Date::today()`, `addDays(int)`, `toString()`, `fromString()`, cùng các toán tử so sánh (`==`, `<=`, `<`) để kiểm tra ràng buộc ngày.
   - **Tách biệt tầng rõ ràng:** `LibraryService` (nghiệp vụ) tách hoàn toàn khỏi `ConsoleUI` và `AppController` (giao diện Console) để có thể kiểm thử tự động độc lập.
 - **Thiết kế Template kết hợp STL:**
-  - **Class Template `Repository<T, KeyType>`** (`include/Repository.h`): Kho lưu trữ tổng quát dùng chung cho cả 4 thực thể (`Repository<Admin, std::string>`, `Repository<Book, std::string>`, `Repository<Reader, std::string>`, `Repository<Loan, int>`):
-    - Bên trong kết hợp `std::list<T>` (Danh sách liên kết kép — giữ đúng thứ tự bản ghi, xóa `O(1)` không làm vô hiệu hóa iterator) và `std::map<KeyType, typename std::list<T>::iterator>` (Cây tìm kiếm cân bằng Red-Black Tree — tra cứu khóa chính `O(log n)`).
+  - **Class Template `Repository<T, KeyType>`** (`include/Repository.h`): Kho lưu trữ tổng quát dùng chung cho cả 4 thực thể (`Repository<Admin, string>`, `Repository<Book, string>`, `Repository<Reader, string>`, `Repository<Loan, int>`):
+    - Bên trong kết hợp `list<T>` (Danh sách liên kết kép — giữ đúng thứ tự bản ghi, xóa `O(1)` không làm vô hiệu hóa iterator) và `map<KeyType, typename list<T>::iterator>` (Cây tìm kiếm cân bằng Red-Black Tree — tra cứu khóa chính `O(log n)`).
     - Cung cấp bộ thao tác tổng quát: `add`, `exists`, `findByKey`, `removeByKey`, `findWhere<Predicate>` (member function template), `loadFromFile`, `saveAllToFile`, `appendToFile`.
   - **Function Templates bổ trợ:**
-    - `template <typename T> bool parseNumberInRange(const std::string& raw, T minVal, T maxVal, T& outVal)` trong `Validation.h` (dùng chung cho `int`, `long long`).
+    - `template <typename T> bool parseNumberInRange(const string& raw, T minVal, T maxVal, T& outVal)` trong `Validation.h` (dùng chung cho `int`, `long long`).
     - `template <typename T> bool readValidatedField(...)` trong `ConsoleUI.h` để chuẩn hóa vòng lặp nhập liệu & hủy thao tác an toàn.
 - **Thư viện Console Windows:** Đóng gói duy nhất trong `ConsoleUI.cpp` (`<windows.h>` để tô màu, `<conio.h>` dùng `_getch()` che mật khẩu thành `*` và bắt phím `ESC`).
 
@@ -42,7 +42,10 @@ Xây dựng chương trình Console C++ quản lý hoạt động hằng ngày c
 Toàn bộ mã nguồn trong `include/`, `src/`, `tests/` phải tuân thủ nghiêm ngặt bộ quy chuẩn sau (tham chiếu C++ Core Guidelines & Google C++ Style Guide):
 
 1. **Header Guards:** Mọi file `.h` bắt buộc có `#ifndef LIBRARY_<TEN_FILE>_H` / `#define ...` / `#endif`.
-2. **Không ô nhiễm namespace:** Tuyệt đối **KHÔNG** viết `using namespace std;` ở phạm vi toàn cục trong bất kỳ file `.h` hay `.cpp` nào; luôn ghi tường minh `std::`.
+2. **Quy tắc namespace std:**
+   - **File `.cpp`** (kể cả `main.cpp`, `tests/test_runner.cpp`): khai báo `using namespace std;` ngay sau khối `#include`, viết gọn `string`, `vector`, `cout`, `cin`...
+   - **File `.h`**: **KHÔNG** viết `using namespace std;` (vì file `.h` được `#include` vào nhiều file khác, sẽ làm "lan" namespace sang toàn chương trình — lỗi coding standard phổ biến bị trừ điểm); ghi tường minh `std::string`, `std::vector`, `std::list`, `std::map`.
+   - Không tự đặt tên lớp/hàm/biến trùng tên thư viện chuẩn (`list`, `map`, `count`, `max`...) để tránh xung đột.
 3. **Quy ước đặt tên thống nhất 100%:**
    - File & Class / Struct / Enum: `PascalCase` (`LibraryService`, `Repository.h`, `ConsoleColor`).
    - Hàm, phương thức, biến cục bộ, tham số: `camelCase` (`borrowBook`, `maSach`, `soPhieuMuon`).
@@ -146,7 +149,7 @@ Toàn bộ dữ liệu lưu dưới dạng file `.txt` trong thư mục `data/`,
    - **Hiển thị thông tin sách:** In bảng đầy đủ 9 cột kèm màu phân biệt tình trạng (`0 - San sang` / `<SoPhieu> - Dang muon`).
    - **Thêm sách:** Kiểm tra trùng `MaSach` (trùng → báo *"Sach da ton tai"* và hủy), validate đủ các trường, đặt `TinhTrang = 0`, ghi nối cuối `Sach.txt`.
    - **Xóa sách:** Kiểm tra tồn tại và `TinhTrang == 0`. Nếu `TinhTrang != 0` → báo *"Khong the xoa sach do sach dang duoc muon"*. Xóa thành công → ghi đè toàn bộ `Sach.txt`.
-   - **Tìm kiếm sách:** Tìm theo `MaSach` (chính xác `O(log n)` qua `std::map`), theo `TenSach` và `TacGia` (tìm chuỗi con không phân biệt hoa/thường qua `Repository::findWhere`).
+   - **Tìm kiếm sách:** Tìm theo `MaSach` (chính xác `O(log n)` qua `map`), theo `TenSach` và `TacGia` (tìm chuỗi con không phân biệt hoa/thường qua `Repository::findWhere`).
 4. **Quản lý phiếu mượn:**
    - **Hiển thị các phiếu mượn:** In bảng đủ 6 cột kèm màu phân biệt trạng thái (`1 - Dang muon` / `0 - Da tra`).
    - **Mượn sách:** Nhập `MaSach`, `MaBanDoc`; kiểm tra sách tồn tại & `TinhTrang == 0`, bạn đọc tồn tại; tạo phiếu mới (`SoPhieuMuon` tăng dần từ `1`, `NgayMuon = hôm nay`, `NgayPhaiTra = +7 ngày`, `TinhTrang = 1`), cập nhật `Sach.TinhTrang = SoPhieuMuon`, lưu đồng bộ `Sach.txt` và `PhieuMuon.txt`.
@@ -154,6 +157,31 @@ Toàn bộ dữ liệu lưu dưới dạng file `.txt` trong thư mục `data/`,
 5. **Quản lý bạn đọc (mở rộng phục vụ kiểm thử & đối chiếu `BanDoc.txt`):**
    - **Hiển thị bạn đọc:** In bảng `MaBanDoc`, `HoTen`, `NgayDangKy`.
    - **Thêm bạn đọc:** Kiểm tra trùng `MaBanDoc`, validate dữ liệu, ghi nối vào `BanDoc.txt`.
+
+### 6.3. Thiết kế màu sắc giao diện Console (đáp ứng yêu cầu "Dùng màu để thiết kế giao diện dễ nhìn")
+
+Toàn bộ màu được quản lý tập trung trong `ConsoleUI` qua `enum class ConsoleColor` và hàm `setColor(ConsoleColor)` (dùng `SetConsoleTextAttribute` của `<windows.h>`). **Sau mỗi lần in màu luôn gọi `resetColor()`** để trả về màu mặc định, tránh màu "lem" sang dòng sau. Không viết mã màu dạng số trực tiếp trong code (tránh magic number).
+
+| Thành phần giao diện | Màu chữ | Ví dụ |
+|---|---|---|
+| Khung `*` và tiêu đề màn hình (`DANG NHAP HE THONG`, `QUAN LI SACH`...) | Xanh lơ sáng (`LIGHT_CYAN`) | `* DANG NHAP HE THONG *` |
+| Nhãn nhập liệu (`User:`, `Password:`, `Nhap ma sach:`) | Vàng (`YELLOW`) | `User:` |
+| Dữ liệu người dùng gõ & dấu `*` che mật khẩu | Trắng sáng (`WHITE`) | `user1`, `********` |
+| Số thứ tự lựa chọn trong menu | Vàng sáng (`LIGHT_YELLOW`) | `[1]` Quan li sach |
+| Nội dung mục menu | Trắng (`WHITE`) | Quan li sach |
+| Thông báo **thành công** | Xanh lá sáng (`LIGHT_GREEN`) | `[OK] Them sach thanh cong` |
+| Thông báo **lỗi** (sai mật khẩu, trùng mã, ràng buộc sai, không thể xóa...) | Đỏ sáng (`LIGHT_RED`) | `[LOI] Sach da ton tai` |
+| Cảnh báo / số lần đăng nhập còn lại / xác nhận | Vàng (`YELLOW`) | `Con 2 lan thu` |
+| Dòng tiêu đề cột của bảng | Chữ trắng trên nền xanh dương (`WHITE_ON_BLUE`) | `MA SACH | TEN SACH | ...` |
+| Đường kẻ bảng `+-----+` | Xám (`GRAY`) | `+--------+` |
+| Tình trạng sách `0 - San sang` / phiếu `0 - Da tra` | Xanh lá sáng (`LIGHT_GREEN`) | `0 - San sang` |
+| Tình trạng sách `<SoPhieu> - Dang muon` / phiếu `1 - Dang muon` | Đỏ sáng (`LIGHT_RED`) | `3 - Dang muon` |
+| Gợi ý phím (`ESC de thoat`, `Enter de lay ngay hom nay`) | Xám (`GRAY`) | `(ESC: thoat)` |
+
+Yêu cầu bổ sung:
+- Mỗi màn hình mới gọi `clearScreen()` rồi in tiêu đề có khung, giúp giao diện gọn gàng.
+- Bảng hiển thị căn cột thẳng hàng bằng `setw` (`<iomanip>`); chuỗi quá dài được cắt bớt và thêm `...` để không vỡ khung.
+- Cuối mỗi danh sách in dòng tổng kết màu xanh lơ, ví dụ `Tong so sach: 10 (San sang: 7, Dang muon: 3)`.
 
 ---
 
@@ -168,8 +196,10 @@ Toàn bộ dữ liệu lưu dưới dạng file `.txt` trong thư mục `data/`,
 #include <string>
 #include <vector>
 
-/// Kho luu tru tong quat ket hop Danh sach lien ket kep (std::list)
-/// va Cay tim kiem can bang (std::map) de tra cuu khoa chinh O(log n).
+// File .h: KHONG dung using namespace std; -> ghi ro std::
+
+/// Kho luu tru tong quat ket hop Danh sach lien ket kep (list)
+/// va Cay tim kiem can bang (map) de tra cuu khoa chinh O(log n).
 template <typename T, typename KeyType>
 class Repository {
 public:
@@ -239,7 +269,7 @@ private:
   - Bổ sung chức năng ngoài Spec (ví dụ: sửa thông tin sách, xóa bạn đọc, tính tiền phạt quá hạn).
 - **Không bao giờ (Never):**
   - Không sửa hoặc xóa 3 file ảnh chụp đề bài và file `Yêu cầu thực hiện Project.pdf`.
-  - Không dùng `using namespace std;` toàn cục hoặc phá vỡ thiết kế OOP/Template.
+  - Không viết `using namespace std;` trong file `.h`; không phá vỡ thiết kế OOP/Template.
   - Không cài đặt thư viện bên thứ ba ngoài STL và Windows API cơ bản (`<windows.h>`, `<conio.h>`).
 
 ---

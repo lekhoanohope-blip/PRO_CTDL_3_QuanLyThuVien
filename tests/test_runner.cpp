@@ -1,29 +1,25 @@
-/// Bo kiem thu tu dong doc lap cho du an PRO_CTDL_3 — He thong Quan ly Thu vien.
-///
-/// Pham vi: Date, Validation (ke ca Function Template parseNumberInRange<T>),
-/// Models (Admin, Book, Reader, Loan), Class Template Repository<T, KeyType>
-/// va LibraryService (kiem thu E2E nghiep vu).
-/// Khong phu thuoc ConsoleUI / AppController nen chay duoc tren moi may.
-///
-/// Cach chay (tu thu muc goc du an):
-///   g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude src/Date.cpp src/Validation.cpp
-///       src/Models.cpp src/LibraryService.cpp tests/test_runner.cpp
-///       -o build/test_runner.exe
-///   ./build/test_runner.exe        (Linux / MSYS2)
-///   .\build\test_runner.exe        (PowerShell)
-///
-/// Du lieu tam: moi lan chay, thu muc "build/test_data" duoc xoa va tao lai;
-/// bo test KHONG dung thu muc data/ that cua du an.
-///
-/// Quy uoc: thong bao tieng Viet khong dau. Moi CHECK la 1 test doc lap.
-/// Ket thuc in "Tong: X test, Pass: Y, Fail: Z" va tra 0 neu tat ca pass.
+// Bo kiem thu tu dong (Unit + Integration) - khong phu thuoc giao dien Console.
+// Bien dich: g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude src/Date.cpp src/Validation.cpp
+//            src/Models.cpp src/LibraryService.cpp tests/test_runner.cpp -o build/test_runner.exe
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <list>
+#include <memory>
+#include <sstream>
+#include <stdexcept>
 #include <string>
-#include <system_error>
 #include <vector>
 
 #include "Date.h"
@@ -32,485 +28,450 @@
 #include "Repository.h"
 #include "Validation.h"
 
+using namespace std;
+namespace fs = filesystem;
+
 namespace {
 
-/// So ngay toi da duoc muon mot cuon sach (SPEC muc 6.1).
-constexpr int kLoanDurationDays = LOAN_DURATION_DAYS;
-/// So phieu muon dau tien duoc cap (bat dau tu 1).
-constexpr int kFirstLoanNumber = 1;
-/// So phieu muon thu hai trong kich ban E2E.
-constexpr int kSecondLoanNumber = 2;
+const string COLOR_GREEN = "\033[92m";
+const string COLOR_RED = "\033[91m";
+const string COLOR_CYAN = "\033[96m";
+const string COLOR_RESET = "\033[0m";
 
-int g_passCount = 0;
-int g_failCount = 0;
-
-/// Ghi nhan 1 test: in "PASS: <ten>" hoac "FAIL: <ten>".
-void check(bool condition, const std::string& testName) {
-    if (condition) {
-        ++g_passCount;
-        std::cout << "PASS: " << testName << '\n';
-    } else {
-        ++g_failCount;
-        std::cout << "FAIL: " << testName << '\n';
+/// Bat che do mau ANSI cho cua so console Windows 10+ (de in PASS/FAIL co mau).
+void enableAnsiColors() {
+#ifdef _WIN32
+    const DWORD enableVirtualTerminal = 0x0004;
+    const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (GetConsoleMode(output, &mode)) {
+        SetConsoleMode(output, mode | enableVirtualTerminal);
     }
+#endif
 }
 
-/// Thu muc tam rieng cua bo test (duoc xoa va tao lai moi lan chay).
-const std::filesystem::path kTestDir =
-    std::filesystem::path("build") / "test_data";
+/// Lop dem va in ket qua kiem thu.
+class TestRunner {
+public:
+    TestRunner() : m_passed(0), m_failed(0) {}
 
-/// Doc toan bo noi dung file thanh chuoi (che do binary de giu nguyen CRLF).
-std::string readWholeFile(const std::string& path) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        return std::string();
+    void section(const string& name) const {
+        cout << '\n' << COLOR_CYAN << "== " << name << " ==" << COLOR_RESET << '\n';
     }
-    return std::string(std::istreambuf_iterator<char>(input),
-                       std::istreambuf_iterator<char>());
+
+    void check(bool condition, const string& name) {
+        if (condition) {
+            ++m_passed;
+            cout << COLOR_GREEN << "  [PASS] " << COLOR_RESET << name << '\n';
+        } else {
+            ++m_failed;
+            cout << COLOR_RED << "  [FAIL] " << COLOR_RESET << name << '\n';
+        }
+    }
+
+    int summary() const {
+        cout << "\n========================================\n";
+        cout << "Tong: " << (m_passed + m_failed) << " | " << COLOR_GREEN << "Pass: " << m_passed
+             << COLOR_RESET << " | " << (m_failed > 0 ? COLOR_RED : COLOR_GREEN)
+             << "Fail: " << m_failed << COLOR_RESET << '\n';
+        return m_failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+
+private:
+    int m_passed;
+    int m_failed;
+};
+
+string readWholeFile(const string& path) {
+    ifstream input(path.c_str(), ios::in | ios::binary);
+    ostringstream buffer;
+    buffer << input.rdbuf();
+    return buffer.str();
 }
 
-/// Ghi de file bang noi dung cho truoc (che do binary de giu nguyen CRLF).
-bool writeTextFile(const std::string& path, const std::string& content) {
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        return false;
+vector<string> readNonEmptyLines(const string& path) {
+    ifstream input(path.c_str());
+    vector<string> lines;
+    string line;
+    while (getline(input, line)) {
+        line = Validation::removeCarriageReturn(line);
+        if (!Validation::isBlank(line)) {
+            lines.push_back(line);
+        }
     }
+    return lines;
+}
+
+void writeFile(const string& path, const string& content) {
+    ofstream output(path.c_str(), ios::out | ios::binary | ios::trunc);
     output << content;
-    return output.good();
 }
 
-/// true neu file ton tai va chua chuoi con needle.
-bool fileContains(const std::string& path, const std::string& needle) {
-    return readWholeFile(path).find(needle) != std::string::npos;
+/// Tao thu muc du lieu tam sach cho moi nhom test.
+string prepareDataDirectory(const string& name) {
+    const fs::path directory = fs::temp_directory_path() / ("library_test_" + name);
+    fs::remove_all(directory);
+    fs::create_directories(directory);
+    const string dir = directory.string();
+    writeFile(dir + "/Admin.txt", "admin|123456\r\nuser1|12345678\r\n");
+    writeFile(dir + "/Sach.txt",
+              "S001|De Men phieu luu ky|To Hoai|Kim Dong|45000|1941|144|15/03/2025|0\n"
+              "S002|Nha gia kim|Paulo Coelho|Hoi Nha van|79000|1988|228|20/03/2025|0\n");
+    writeFile(dir + "/BanDoc.txt", "BD001|Nguyen Van An|05/01/2026\n");
+    writeFile(dir + "/PhieuMuon.txt", "");
+    return dir;
 }
 
-/// Sach mau hop le (ngay nhap kho trong qua khu, tinh trang tuy chon).
-Book makeBook(const std::string& maSach, int tinhTrang = 0,
-              long long giaBan = 150000) {
-    return Book(maSach, "Lap Trinh C++", "Bjarne Stroustrup", "Giao Duc",
-                giaBan, 2020, 350, Date(10, 1, 2026), tinhTrang);
-}
+// ============================================================================
+// 1. Date
+// ============================================================================
+void testDate(TestRunner& runner) {
+    runner.section("Lop Date");
+    Date date;
+    runner.check(Date::fromString("29/02/2024", date) && date.toString() == "29/02/2024",
+                 "29/02/2024 hop le (nam nhuan)");
+    runner.check(!Date::fromString("29/02/2025", date), "29/02/2025 khong hop le");
+    runner.check(!Date::fromString("31/04/2026", date), "31/04/2026 khong hop le");
+    runner.check(!Date::fromString("00/12/2026", date), "00/12/2026 khong hop le");
+    runner.check(!Date::fromString("12/13/2026", date), "Thang 13 khong hop le");
+    runner.check(!Date::fromString("abc", date), "Chuoi rac khong hop le");
+    runner.check(!Date::fromString("01/01/999", date), "Nam 3 chu so khong hop le");
+    runner.check(!Date::fromString("1a/01/2026", date), "Ngay chua chu cai khong hop le");
+    runner.check(Date::isLeapYear(2000) && !Date::isLeapYear(1900) && Date::isLeapYear(2024),
+                 "Quy tac nam nhuan 2000 / 1900 / 2024");
 
-/// Thu thap serialize() cua toan bo ban ghi trong kho (giu nguyen thu tu).
-template <typename T, typename KeyType>
-std::vector<std::string> collectSerializes(Repository<T, KeyType>& repo) {
-    std::vector<std::string> result;
-    for (const T& item : repo.items()) {
-        result.push_back(item.serialize());
+    runner.check(Date(28, 12, 2026).addDays(LOAN_DURATION_DAYS).toString() == "04/01/2027",
+                 "28/12/2026 + 7 = 04/01/2027 (chuyen nam)");
+    runner.check(Date(25, 2, 2024).addDays(LOAN_DURATION_DAYS).toString() == "03/03/2024",
+                 "25/02/2024 + 7 = 03/03/2024 (nam nhuan)");
+    runner.check(Date(25, 2, 2026).addDays(LOAN_DURATION_DAYS).toString() == "04/03/2026",
+                 "25/02/2026 + 7 = 04/03/2026");
+    runner.check(Date(26, 4, 2026).addDays(LOAN_DURATION_DAYS).toString() == "03/05/2026",
+                 "26/04/2026 + 7 = 03/05/2026 (thang 30 ngay)");
+
+    runner.check(Date(1, 1, 2026) < Date(2, 1, 2026) && Date(1, 1, 2026) <= Date(1, 1, 2026) &&
+                     Date(31, 12, 2025) < Date(1, 1, 2026) && Date(5, 5, 2026) == Date(5, 5, 2026),
+                 "Toan tu so sanh <, <=, ==");
+
+    bool threw = false;
+    try {
+        Date invalid(31, 2, 2026);
+        (void)invalid;
+    } catch (const invalid_argument&) {
+        threw = true;
     }
-    return result;
+    runner.check(threw, "Constructor nem exception khi ngay 31/02 khong hop le");
+}
+
+// ============================================================================
+// 2. Validation + Function Template parseNumberInRange<T>
+// ============================================================================
+void testValidation(TestRunner& runner) {
+    runner.section("Validation & Function Template parseNumberInRange<T>");
+    runner.check(Validation::trim("  abc \t\r\n") == "abc", "trim xoa khoang trang 2 dau");
+    runner.check(Validation::containsDelimiter("a|b") && !Validation::containsDelimiter("ab"),
+                 "Phat hien ky tu '|'");
+    runner.check(!Validation::isValidTextField("   ") && !Validation::isValidTextField("x|y") &&
+                     Validation::isValidTextField("Sach hay"),
+                 "Truong van ban: khong rong, khong chua '|'");
+    runner.check(Validation::containsIgnoreCase("Nha Gia Kim", "gIA"),
+                 "Tim chuoi con khong phan biet hoa/thuong");
+    runner.check(Validation::formatThousands(1250000) == "1.250.000" &&
+                     Validation::formatThousands(999) == "999" &&
+                     Validation::formatThousands(1000) == "1.000",
+                 "Dinh dang so co dau cham hang nghin");
+
+    int intValue = 0;
+    long long longValue = 0;
+    runner.check(parseNumberInRange<int>(" 42 ", 1, 100, intValue) && intValue == 42,
+                 "parseNumberInRange<int> doc ' 42 '");
+    runner.check(!parseNumberInRange<int>("12a", 1, 100, intValue), "Tu choi chuoi co chu cai");
+    runner.check(!parseNumberInRange<int>("-5", 1, 100, intValue), "Tu choi so am khi min = 1");
+    runner.check(!parseNumberInRange<int>("0", 1, 100, intValue), "Tu choi so 0 khi min = 1");
+    runner.check(!parseNumberInRange<int>("101", 1, 100, intValue), "Tu choi vuot bien tren");
+    runner.check(!parseNumberInRange<int>("", 1, 100, intValue) &&
+                     !parseNumberInRange<int>("+", 1, 100, intValue),
+                 "Tu choi chuoi rong / chi co dau");
+    runner.check(!parseNumberInRange<int>("99999999999", 1, numeric_limits<int>::max(), intValue),
+                 "Tu choi tran so kieu int");
+    runner.check(parseNumberInRange<long long>("9223372036854775807", 1,
+                                               numeric_limits<long long>::max(), longValue) &&
+                     longValue == numeric_limits<long long>::max(),
+                 "parseNumberInRange<long long> doc gia tri lon nhat");
+    runner.check(!parseNumberInRange<long long>("9223372036854775808", 1,
+                                                numeric_limits<long long>::max(), longValue),
+                 "Tu choi tran so kieu long long");
+}
+
+// ============================================================================
+// 3. Entity & Models
+// ============================================================================
+void testModels(TestRunner& runner) {
+    runner.section("Entity & cac lop thuc the (Admin, Book, Reader, Loan)");
+    const Book book("S100", "Ten sach", "Tac gia", "NXB", 125000, 2020, 300, Date(1, 2, 2026), 7);
+    Book parsedBook;
+    runner.check(Book::fromFileLine(book.serialize(), parsedBook) &&
+                     parsedBook.serialize() == book.serialize() && parsedBook.getTinhTrang() == 7,
+                 "Book: serialize -> fromFileLine giu nguyen 100%");
+    runner.check(Book::fromFileLine(book.serialize() + "\r", parsedBook),
+                 "Book: doc duoc dong co CRLF");
+    runner.check(!Book::fromFileLine("S1|Ten|TG|NXB|1000|2020|100|01/01/2026", parsedBook),
+                 "Book: tu choi dong thieu cot");
+    runner.check(!Book::fromFileLine("S1|Ten|TG|NXB|abc|2020|100|01/01/2026|0", parsedBook),
+                 "Book: tu choi gia ban khong phai so");
+    runner.check(!Book::fromFileLine("S1|Ten|TG|NXB|-5|2020|100|01/01/2026|0", parsedBook),
+                 "Book: tu choi gia ban am");
+    runner.check(!Book::fromFileLine("S1|Ten|TG|NXB|1000|2020|100|32/01/2026|0", parsedBook),
+                 "Book: tu choi ngay nhap kho sai");
+    runner.check(!Book::fromFileLine("|Ten|TG|NXB|1000|2020|100|01/01/2026|0", parsedBook),
+                 "Book: tu choi ma sach rong");
+
+    const Reader reader("BD9", "Nguyen Van A", Date(3, 3, 2026));
+    Reader parsedReader;
+    runner.check(Reader::fromFileLine(reader.serialize(), parsedReader) &&
+                     parsedReader.serialize() == reader.serialize(),
+                 "Reader: round-trip");
+
+    const Loan loan(5, "BD9", "S100", Date(1, 3, 2026), Date(8, 3, 2026), LOAN_STATUS_BORROWING);
+    Loan parsedLoan;
+    runner.check(Loan::fromFileLine(loan.serialize(), parsedLoan) &&
+                     parsedLoan.serialize() == loan.serialize(),
+                 "Loan: round-trip");
+    runner.check(!Loan::fromFileLine("5|BD9|S100|01/03/2026|08/03/2026|2", parsedLoan),
+                 "Loan: tu choi tinh trang khac 0/1");
+
+    const Admin admin("user1", "12345678");
+    Admin parsedAdmin;
+    runner.check(Admin::fromFileLine(admin.serialize(), parsedAdmin) &&
+                     parsedAdmin.checkPassword("12345678") && !parsedAdmin.checkPassword("x"),
+                 "Admin: round-trip & kiem tra mat khau");
+
+    vector<unique_ptr<Entity>> entities;
+    entities.push_back(unique_ptr<Entity>(new Admin(admin)));
+    entities.push_back(unique_ptr<Entity>(new Book(book)));
+    entities.push_back(unique_ptr<Entity>(new Reader(reader)));
+    entities.push_back(unique_ptr<Entity>(new Loan(loan)));
+    string types;
+    for (const unique_ptr<Entity>& entity : entities) {
+        types += entity->getEntityType() + ";";
+    }
+    runner.check(types == "Admin;Sach;BanDoc;PhieuMuon;",
+                 "Da hinh: goi getEntityType() qua con tro lop co so Entity");
+}
+
+// ============================================================================
+// 4. Class Template Repository<T, KeyType>
+// ============================================================================
+void testRepository(TestRunner& runner) {
+    runner.section("Class Template Repository<T, KeyType>");
+    Repository<Book, string> books;
+    const Book first("A1", "Lap trinh C++", "Tac gia A", "NXB", 1000, 2020, 10, Date(1, 1, 2026),
+                     0);
+    const Book second("A2", "Cau truc du lieu", "Tac gia B", "NXB", 2000, 2021, 20,
+                      Date(1, 1, 2026), 0);
+    runner.check(books.add(first) && books.add(second) && books.size() == 2, "Them 2 phan tu");
+    runner.check(!books.add(first), "Tu choi khoa trung");
+    runner.check(books.exists("A1") && books.findByKey("A2") != nullptr &&
+                     books.findByKey("A9") == nullptr,
+                 "exists / findByKey qua std::map");
+    runner.check(books.findWhere([](const Book& b) {
+                          return Validation::containsIgnoreCase(b.getTenSach(), "c++");
+                      }).size() == 1,
+                 "findWhere<Predicate> loc theo dieu kien");
+
+    Repository<Book, string> copy = books;
+    copy.findByKey("A1")->setTinhTrang(9);
+    runner.check(books.findByKey("A1")->getTinhTrang() == 0 &&
+                     copy.findByKey("A1")->getTinhTrang() == 9,
+                 "Copy constructor tao ban sao doc lap (dung cho rollback)");
+
+    runner.check(books.removeByKey("A1") && !books.exists("A1") && books.size() == 1 &&
+                     books.findByKey("A2") != nullptr,
+                 "removeByKey xoa O(1), phan tu con lai van tra cuu duoc");
+    runner.check(!books.removeByKey("A1"), "Xoa khoa khong ton tai tra ve false");
+
+    Repository<Loan, int> loans;
+    runner.check(loans.add(Loan(3, "BD1", "S1", Date(1, 1, 2026), Date(8, 1, 2026), 1)) &&
+                     loans.exists(3) && !loans.exists(4),
+                 "Repository<Loan, int> dung khoa so nguyen");
+
+    const string dir = prepareDataDirectory("repository");
+    const string path = dir + "/Sach.txt";
+    writeFile(path,
+              "\r\nB1|Ten 1|TG|NXB|1000|2020|10|01/01/2026|0\r\n\r\nDONG LOI\r\n"
+              "B2|Ten 2|TG|NXB|2000|2020|10|01/01/2026|0");
+    Repository<Book, string> loaded;
+    size_t skipped = 0;
+    runner.check(loaded.loadFromFile(path, skipped) && loaded.size() == 2 && skipped == 1,
+                 "loadFromFile: xu ly CRLF, dong trong, bo qua dong loi");
+
+    const Book third("B3", "Ten 3", "TG", "NXB", 3000, 2020, 10, Date(1, 1, 2026), 0);
+    runner.check(loaded.appendToFile(path, third), "appendToFile ghi noi thanh cong");
+    const vector<string> lines = readNonEmptyLines(path);
+    runner.check(lines.size() == 4 && lines.back() == third.serialize(),
+                 "appendToFile tu them '\\n' khi file thieu xuong dong cuoi");
+
+    Repository<Book, string> reloaded;
+    loaded.add(third);
+    runner.check(loaded.saveAllToFile(path) && reloaded.loadFromFile(path, skipped) &&
+                     reloaded.size() == 3 && skipped == 0 &&
+                     readWholeFile(path) == "B1|Ten 1|TG|NXB|1000|2020|10|01/01/2026|0\n"
+                                            "B2|Ten 2|TG|NXB|2000|2020|10|01/01/2026|0\n"
+                                            "B3|Ten 3|TG|NXB|3000|2020|10|01/01/2026|0\n",
+                 "saveAllToFile ghi de va tai lai khop 100%");
+    size_t ignored = 0;
+    runner.check(!reloaded.loadFromFile(dir + "/khong_ton_tai.txt", ignored),
+                 "loadFromFile tra ve false khi file khong ton tai");
+}
+
+// ============================================================================
+// 5. LibraryService - End to End
+// ============================================================================
+void testLibraryService(TestRunner& runner) {
+    runner.section("LibraryService - Dang nhap");
+    const string dir = prepareDataDirectory("service");
+    LibraryService service(dir);
+    runner.check(service.loadAll().isSuccess(), "loadAll nap 4 file thanh cong");
+    runner.check(service.authenticate("user1", "12345678"), "Dang nhap dung user/password");
+    runner.check(!service.authenticate("user1", "sai"), "Sai password bi tu choi");
+    runner.check(!service.authenticate("khongco", "123456"), "User khong ton tai bi tu choi");
+
+    LibraryService missing(dir + "/khong_co_thu_muc");
+    runner.check(!missing.loadAll().isSuccess(), "Thieu Admin.txt -> loadAll that bai");
+
+    runner.section("LibraryService - Quan li sach");
+    const Date today = Date::today();
+    const Book newBook("S100", "Lap trinh C++ nang cao", "Nguyen Van B", "Giao duc", 150000, 2024,
+                       350, today, 99);
+    runner.check(service.addBook(newBook).isSuccess(), "Them sach moi thanh cong");
+    runner.check(readNonEmptyLines(dir + "/Sach.txt").back() ==
+                     "S100|Lap trinh C++ nang cao|Nguyen Van B|Giao duc|150000|2024|350|" +
+                         today.toString() + "|0",
+                 "Sach moi duoc ghi noi vao cuoi Sach.txt voi tinh trang = 0");
+    const ServiceResult duplicate = service.addBook(newBook);
+    runner.check(!duplicate.isSuccess() &&
+                     duplicate.getMessage().find("Sach da ton tai") != string::npos,
+                 "Them trung ma sach -> 'Sach da ton tai'");
+    runner.check(!service.addBook(Book("S101", "T", "TG", "NXB", 0, 2020, 10, today, 0))
+                      .isSuccess(),
+                 "Chan gia ban = 0");
+    runner.check(!service.addBook(Book("S101", "T", "TG", "NXB", 1000, 2020, 0, today, 0))
+                      .isSuccess(),
+                 "Chan so trang = 0");
+    runner.check(!service.addBook(Book("S101", "T", "TG", "NXB", 1000, today.getYear() + 1, 10,
+                                       today, 0))
+                      .isSuccess(),
+                 "Chan nam phat hanh o tuong lai");
+    runner.check(!service.addBook(Book("S101", "T", "TG", "NXB", 1000, 2020, 10,
+                                       today.addDays(1), 0))
+                      .isSuccess(),
+                 "Chan ngay nhap kho o tuong lai");
+    runner.check(!service.addBook(Book("S1|01", "T", "TG", "NXB", 1000, 2020, 10, today, 0))
+                      .isSuccess(),
+                 "Chan ma sach chua ky tu '|'");
+    runner.check(!service.bookExists("S101"), "Cac lan them loi khong lam thay doi du lieu");
+
+    runner.check(service.findBookByCode("S002") != nullptr, "Tim theo ma sach (O(log n))");
+    runner.check(service.searchBooksByTitle("NHA GIA").size() == 1,
+                 "Tim theo ten sach khong phan biet hoa/thuong");
+    runner.check(service.searchBooksByAuthor("to hoai").size() == 1, "Tim theo tac gia");
+    runner.check(service.searchBooksByTitle("khong co").empty(), "Tim khong thay tra ve rong");
+
+    runner.section("LibraryService - Quan li ban doc");
+    runner.check(service.addReader(Reader("BD002", "Tran Thi Binh", today)).isSuccess(),
+                 "Them ban doc moi thanh cong");
+    runner.check(readNonEmptyLines(dir + "/BanDoc.txt").size() == 2,
+                 "Ban doc moi duoc ghi noi vao BanDoc.txt");
+    runner.check(!service.addReader(Reader("BD002", "Ten khac", today)).isSuccess(),
+                 "Chan trung ma ban doc");
+    runner.check(!service.addReader(Reader("BD003", "  ", today)).isSuccess(),
+                 "Chan ho ten rong");
+
+    runner.section("LibraryService - Muon sach");
+    int soPhieu = 0;
+    runner.check(service.getNextLoanNumber() == FIRST_LOAN_NUMBER, "So phieu dau tien = 1");
+    runner.check(service.borrowBook("S100", "BD002", soPhieu).isSuccess() && soPhieu == 1,
+                 "Muon sach tao phieu so 1");
+    const Loan* loan = service.findLoanByNumber(1);
+    runner.check(loan != nullptr && loan->getNgayMuon() == today &&
+                     loan->getNgayPhaiTra() == today.addDays(LOAN_DURATION_DAYS) &&
+                     loan->getTinhTrang() == LOAN_STATUS_BORROWING,
+                 "Ngay muon = hom nay, ngay phai tra = +7, tinh trang = 1");
+    runner.check(service.findBookByCode("S100")->getTinhTrang() == 1,
+                 "Tinh trang sach = so phieu muon");
+    runner.check(service.borrowBook("S001", "BD001", soPhieu).isSuccess() && soPhieu == 2,
+                 "So phieu tiep theo tang len 2");
+    runner.check(!service.borrowBook("S100", "BD001", soPhieu).isSuccess(),
+                 "Chan muon sach dang duoc muon");
+    runner.check(!service.borrowBook("S002", "BD999", soPhieu).isSuccess(),
+                 "Chan muon khi ma ban doc khong ton tai");
+    runner.check(!service.borrowBook("S999", "BD001", soPhieu).isSuccess(),
+                 "Chan muon khi ma sach khong ton tai");
+    const ServiceResult removeBorrowed = service.removeBook("S100");
+    const string expectedMessage = "Khong the xoa sach do sach dang duoc muon";
+    runner.check(!removeBorrowed.isSuccess() &&
+                     removeBorrowed.getMessage().find(expectedMessage) != string::npos,
+                 "Chan xoa sach dang duoc muon");
+
+    {
+        LibraryService reloaded(dir);
+        reloaded.loadAll();
+        runner.check(reloaded.getAllLoans().size() == 2 &&
+                         reloaded.findBookByCode("S100")->getTinhTrang() == 1 &&
+                         reloaded.findBookByCode("S001")->getTinhTrang() == 2,
+                     "Tai lai tu file: Sach.txt & PhieuMuon.txt dong bo");
+    }
+
+    runner.section("LibraryService - Tra sach & Xoa sach");
+    runner.check(service.returnBook(1).isSuccess(), "Tra sach phieu so 1 thanh cong");
+    runner.check(service.findLoanByNumber(1)->getTinhTrang() == LOAN_STATUS_RETURNED &&
+                     service.findBookByCode("S100")->getTinhTrang() == BOOK_STATUS_AVAILABLE,
+                 "Phieu va sach deu ve tinh trang 0");
+    runner.check(!service.returnBook(1).isSuccess(), "Chan tra lai phieu da tra");
+    runner.check(!service.returnBook(99).isSuccess(), "Chan tra phieu khong ton tai");
+    {
+        LibraryService reloaded(dir);
+        reloaded.loadAll();
+        runner.check(reloaded.findLoanByNumber(1)->getTinhTrang() == LOAN_STATUS_RETURNED &&
+                         reloaded.findBookByCode("S100")->isAvailable(),
+                     "Tai lai tu file sau khi tra sach khop");
+    }
+    runner.check(service.removeBook("S100").isSuccess(), "Xoa sach da tra thanh cong");
+    runner.check(readWholeFile(dir + "/Sach.txt").find("S100|") == string::npos &&
+                     readNonEmptyLines(dir + "/Sach.txt").size() == 2,
+                 "Sach.txt da duoc ghi de, khong con sach S100");
+    runner.check(!service.removeBook("S100").isSuccess(), "Xoa sach khong ton tai bao loi");
+
+    runner.section("LibraryService - Rollback khi ghi file loi");
+    fs::remove(dir + "/PhieuMuon.txt");
+    fs::create_directories(dir + "/PhieuMuon.txt");  // bien file thanh thu muc -> ghi that bai
+    const size_t loanCountBefore = service.getAllLoans().size();
+    runner.check(!service.borrowBook("S002", "BD001", soPhieu).isSuccess(),
+                 "Muon sach that bai khi khong ghi duoc PhieuMuon.txt");
+    runner.check(service.getAllLoans().size() == loanCountBefore &&
+                     service.findBookByCode("S002")->isAvailable(),
+                 "RAM duoc rollback: khong them phieu, sach van san sang");
+    bool isBookRestoredOnDisk = false;
+    for (const string& line : readNonEmptyLines(dir + "/Sach.txt")) {
+        if (line.rfind("S002|", 0) == 0) {
+            isBookRestoredOnDisk = (line.substr(line.size() - 2) == "|0");
+        }
+    }
+    runner.check(isBookRestoredOnDisk, "Sach.txt duoc ghi lai trang thai cu (S002 tinh trang 0)");
+    fs::remove_all(fs::temp_directory_path() / "library_test_service");
+    fs::remove_all(fs::temp_directory_path() / "library_test_repository");
 }
 
 }  // namespace
 
-/// Mini-framework: 1 macro duy nhat, in "PASS/FAIL: <ten test>".
-#define CHECK(condition, testName) check((condition), (testName))
-
-void testDate() {
-    std::cout << "--- Date ---\n";
-    CHECK(Date::isLeapYear(2024), "Date: 2024 la nam nhuan");
-    CHECK(!Date::isLeapYear(2025), "Date: 2025 khong phai nam nhuan");
-    CHECK(Date(29, 2, 2024).isValid(), "Date: 29/02/2024 hop le");
-    CHECK(!Date(29, 2, 2025).isValid(), "Date: 29/02/2025 khong hop le");
-    CHECK(!Date(31, 4, 2026).isValid(), "Date: 31/04/2026 khong hop le");
-    CHECK(!Date(0, 12, 2026).isValid(), "Date: 00/12/2026 khong hop le");
-    CHECK(Date::daysInMonth(2, 2024) == 29 &&
-              Date::daysInMonth(2, 2025) == 28,
-          "Date: thang 2 nam nhuan 29 ngay, nam thuong 28 ngay");
-
-    Date parsed;
-    CHECK(Date::fromString("29/02/2024", parsed) &&
-              parsed == Date(29, 2, 2024),
-          "Date: fromString 29/02/2024 dung");
-    CHECK(!Date::fromString("29/02/2025", parsed),
-          "Date: fromString tu choi 29/02/2025");
-    CHECK(!Date::fromString("31/04/2026", parsed),
-          "Date: fromString tu choi 31/04/2026");
-    CHECK(!Date::fromString("chuoi rac", parsed),
-          "Date: fromString tu choi chuoi rac");
-
-    CHECK(Date(29, 2, 2024).toString() == "29/02/2024",
-          "Date: toString 29/02/2024");
-    CHECK(Date(28, 12, 2026).addDays(7) == Date(4, 1, 2027),
-          "Date: 28/12/2026 + 7 = 04/01/2027");
-    CHECK(Date(25, 2, 2024).addDays(7) == Date(3, 3, 2024),
-          "Date: 25/02/2024 + 7 = 03/03/2024 (nam nhuan)");
-    CHECK(Date(25, 2, 2026).addDays(7) == Date(4, 3, 2026),
-          "Date: 25/02/2026 + 7 = 04/03/2026");
-
-    CHECK(Date(1, 1, 2026) == Date(1, 1, 2026),
-          "Date: operator== dung khi cung ngay");
-    CHECK(Date(1, 1, 2026) <= Date(1, 1, 2026),
-          "Date: operator<= dung khi bang nhau");
-    CHECK(Date(1, 1, 2026) <= Date(2, 1, 2026),
-          "Date: operator<= dung khi ngay truoc nho hon");
-    const Date sample(29, 2, 2024);
-    CHECK(sample.getDay() == 29 && sample.getMonth() == 2 &&
-              sample.getYear() == 2024,
-          "Date: getter ngay/thang/nam");
-}
-
-void testValidation() {
-    std::cout << "--- Validation ---\n";
-    CHECK(Validation::trim("  abc  ") == "abc" &&
-              Validation::trim("abc") == "abc" &&
-              Validation::trim("   ") == "" && Validation::trim("") == "",
-          "Validation: trim bo khoang trang 2 dau, giu chuoi thuong, chuoi trang ve rong");
-    CHECK(Validation::isBlank("") && Validation::isBlank("   ") &&
-              !Validation::isBlank("a"),
-          "Validation: isBlank nhan dien chuoi rong hoac toan khoang trang");
-    CHECK(Validation::containsDelimiter("a|b") &&
-              !Validation::containsDelimiter("abc") &&
-              !Validation::containsDelimiter("") &&
-              FIELD_DELIMITER == '|',
-          "Validation: containsDelimiter phat hien ky tu phan cach | (FIELD_DELIMITER)");
-    CHECK(Validation::toLower("AbC") == "abc" &&
-              Validation::toLower("ABC123") == "abc123",
-          "Validation: toLower chuyen ve chu thuong");
-
-    const std::vector<std::string> fields =
-        Validation::splitLine("a|b|c");
-    CHECK(fields.size() == 3U && fields[0] == "a" && fields[1] == "b" &&
-              fields[2] == "c",
-          "Validation: splitLine tach dung 3 truong");
-    const std::vector<std::string> crlfFields =
-        Validation::splitLine("a|b|c\r");
-    CHECK(crlfFields.size() == 3U && crlfFields[2] == "c",
-          "Validation: splitLine bo \\r cuoi dong (xu ly file CRLF)");
-    const std::vector<std::string> emptyFields =
-        Validation::splitLine("a||c");
-    CHECK(emptyFields.size() == 3U && emptyFields[1].empty(),
-          "Validation: splitLine giu truong rong o giua");
-
-    int intValue = 0;
-    CHECK(Validation::parseNumberInRange<int>("123", 0, 1000, intValue) &&
-              intValue == 123,
-          "Validation: parseNumberInRange<int> doc dung 123");
-    CHECK(!Validation::parseNumberInRange<int>("12a", 0, 1000, intValue),
-          "Validation: parseNumberInRange<int> tu choi chu cai");
-    CHECK(!Validation::parseNumberInRange<int>("-5", 0, 100, intValue),
-          "Validation: parseNumberInRange<int> tu choi so am ngoai bien");
-    CHECK(!Validation::parseNumberInRange<int>("9999999999999999999999",
-                                               0, 1000000, intValue),
-          "Validation: parseNumberInRange<int> tu choi so tran");
-    CHECK(Validation::parseNumberInRange<int>("1000", 0, 1000, intValue) &&
-              intValue == 1000,
-          "Validation: parseNumberInRange<int> chap nhan bien tren 1000");
-    CHECK(!Validation::parseNumberInRange<int>("", 0, 100, intValue),
-          "Validation: parseNumberInRange<int> tu choi chuoi rong");
-
-    long long longValue = 0;
-    CHECK(Validation::parseNumberInRange<long long>(
-              "1234567890123", 0LL, 9999999999999LL, longValue) &&
-              longValue == 1234567890123LL,
-          "Validation: parseNumberInRange<long long> doc dung so lon");
-    CHECK(!Validation::parseNumberInRange<long long>(
-              "9999999999999999999999", 0LL, 9999999999999LL, longValue),
-          "Validation: parseNumberInRange<long long> tu choi so tran");
-}
-
-void testModels() {
-    std::cout << "--- Models ---\n";
-    Admin adminParsed;
-    CHECK(Admin::fromFileLine("admin|123456", adminParsed) &&
-              adminParsed.getKey() == "admin" &&
-              adminParsed.getUser() == "admin" &&
-              adminParsed.getPassword() == "123456" &&
-              adminParsed.serialize() == "admin|123456",
-          "Models: Admin round-trip serialize -> fromFileLine");
-    CHECK(!Admin::fromFileLine("admin", adminParsed),
-          "Models: Admin fromFileLine tu choi thieu cot");
-
-    const Book book("S001", "Lap Trinh C++", "Bjarne Stroustrup",
-                    "Giao Duc", 150000, 2020, 350, Date(10, 1, 2026), 0);
-    CHECK(book.serialize() ==
-              "S001|Lap Trinh C++|Bjarne Stroustrup|Giao Duc|150000|2020|"
-              "350|10/01/2026|0",
-          "Models: Book serialize dung dinh dang 9 truong");
-    Book bookParsed;
-    CHECK(Book::fromFileLine(book.serialize(), bookParsed) &&
-              bookParsed.getMaSach() == "S001" &&
-              bookParsed.getTenSach() == "Lap Trinh C++" &&
-              bookParsed.getTacGia() == "Bjarne Stroustrup" &&
-              bookParsed.getNhaXuatBan() == "Giao Duc" &&
-              bookParsed.getGiaBan() == 150000 &&
-              bookParsed.getNamPhatHanh() == 2020 &&
-              bookParsed.getSoTrang() == 350 &&
-              bookParsed.getNgayNhapKho() == Date(10, 1, 2026) &&
-              bookParsed.getTinhTrang() == 0,
-          "Models: Book round-trip giu nguyen 9 truong");
-    CHECK(!Book::fromFileLine("S001|Lap Trinh C++", bookParsed),
-          "Models: Book fromFileLine tu choi thieu cot");
-    CHECK(!Book::fromFileLine(
-              "S001|Lap Trinh C++|Bjarne Stroustrup|Giao Duc|abc|2020|350|"
-              "10/01/2026|0",
-              bookParsed),
-          "Models: Book fromFileLine tu choi gia sai kieu so");
-    CHECK(!Book::fromFileLine(
-              "S001|Lap Trinh C++|Bjarne Stroustrup|Giao Duc|150000|2020|"
-              "350|32/01/2026|0",
-              bookParsed),
-          "Models: Book fromFileLine tu choi ngay sai");
-
-    const Reader reader("BD001", "Nguyen Van An", Date(5, 1, 2026));
-    Reader readerParsed;
-    CHECK(Reader::fromFileLine(reader.serialize(), readerParsed) &&
-              readerParsed.getMaBanDoc() == "BD001" &&
-              readerParsed.getHoTen() == "Nguyen Van An" &&
-              readerParsed.getNgayDangKy() == Date(5, 1, 2026),
-          "Models: Reader round-trip giu nguyen 3 truong");
-    CHECK(!Reader::fromFileLine("BD001|Nguyen Van An", readerParsed),
-          "Models: Reader fromFileLine tu choi thieu cot");
-
-    const Loan loan(1, "BD001", "S001", Date(20, 11, 2026),
-                    Date(27, 11, 2026), 1);
-    Loan loanParsed;
-    CHECK(Loan::fromFileLine(loan.serialize(), loanParsed) &&
-              loanParsed.getSoPhieuMuon() == 1 &&
-              loanParsed.getMaBanDoc() == "BD001" &&
-              loanParsed.getMaSach() == "S001" &&
-              loanParsed.getNgayMuon() == Date(20, 11, 2026) &&
-              loanParsed.getNgayPhaiTra() == Date(27, 11, 2026) &&
-              loanParsed.getTinhTrang() == 1,
-          "Models: Loan round-trip giu nguyen 6 truong");
-    CHECK(!Loan::fromFileLine("abc|BD001|S001|20/11/2026|27/11/2026|1",
-                              loanParsed),
-          "Models: Loan fromFileLine tu choi so phieu sai kieu");
-
-    const ServiceResult okResult = ServiceResult::ok("Thanh cong");
-    const ServiceResult failResult = ServiceResult::fail("That bai");
-    CHECK(okResult.success && okResult.message == "Thanh cong" &&
-              !failResult.success && failResult.message == "That bai",
-          "Models: ServiceResult ok/fail giu success va message");
-}
-
-void testRepository() {
-    std::cout << "--- Repository ---\n";
-    Repository<Book, std::string> books;
-    CHECK(books.empty() && books.size() == 0U,
-          "Repository: kho moi rong");
-    CHECK(books.add(makeBook("S001")), "Repository: add sach moi thanh cong");
-    CHECK(!books.add(makeBook("S001")),
-          "Repository: add trung khoa tra false");
-    CHECK(books.add(makeBook("S002", 0, 120000)) && books.size() == 2U,
-          "Repository: add sach thu hai, size = 2");
-    CHECK(books.exists("S001") && !books.exists("S999") &&
-              books.findByKey("S999") == nullptr,
-          "Repository: exists dung/sai khoa, findByKey tra nullptr khi khong co");
-    const Book* found = books.findByKey("S001");
-    CHECK(found != nullptr && found->getTenSach() == "Lap Trinh C++",
-          "Repository: findByKey tra dung sach theo khoa");
-    const std::vector<const Book*> expensive =
-        books.findWhere([](const Book& item) {
-            return item.getGiaBan() > 130000;
-        });
-    CHECK(expensive.size() == 1U &&
-              expensive[0]->getMaSach() == "S001",
-          "Repository: findWhere loc theo dieu kien");
-    Book* mutableFound = books.findMutable("S002");
-    CHECK(mutableFound != nullptr &&
-              mutableFound->setTinhTrang(kSecondLoanNumber) &&
-              books.findByKey("S002") != nullptr &&
-              books.findByKey("S002")->getTinhTrang() == kSecondLoanNumber,
-          "Repository: findMutable tra con tro sua duoc, thay doi giu lai trong kho");
-    CHECK(books.removeByKey("S002") && !books.removeByKey("S002") &&
-              books.size() == 1U,
-          "Repository: removeByKey xoa 1 lan, lan 2 tra false");
-    books.clear();
-    CHECK(books.empty() && books.size() == 0U,
-          "Repository: clear lam rong kho");
-
-    const std::string crlfPath = (kTestDir / "repo_crlf.txt").string();
-    const std::string crlfContent =
-        "S001|Lap Trinh C++|Bjarne Stroustrup|Giao Duc|150000|2020|350|"
-        "10/01/2026|0\r\n"
-        "\r\n"
-        "S002|Cau Truc Du Lieu|Robert Lafore|Giao Duc|120000|2019|420|"
-        "15/02/2026|0\r\n";
-    Repository<Book, std::string> loaded;
-    CHECK(writeTextFile(crlfPath, crlfContent) &&
-              loaded.loadFromFile(crlfPath) && loaded.size() == 2U &&
-              loaded.findByKey("S002") != nullptr &&
-              loaded.findByKey("S002")->getTenSach() == "Cau Truc Du Lieu",
-          "Repository: loadFromFile xu ly CRLF va dong trong");
-
-    const std::string appendPath = (kTestDir / "repo_append.txt").string();
-    Repository<Book, std::string> appender;
-    CHECK(writeTextFile(appendPath, makeBook("S001").serialize()) &&
-              appender.appendToFile(appendPath, makeBook("S002")),
-          "Repository: appendToFile vao file chua co newline cuoi");
-    CHECK(fileContains(appendPath, "\nS002|"),
-          "Repository: appendToFile tu them newline khi file thieu");
-    Repository<Book, std::string> reloaded;
-    CHECK(reloaded.loadFromFile(appendPath) && reloaded.size() == 2U,
-          "Repository: file sau append doc lai du 2 dong");
-
-    Repository<Book, std::string> saver;
-    saver.add(makeBook("S001"));
-    saver.add(makeBook("S002"));
-    const std::string savePath = (kTestDir / "repo_save.txt").string();
-    Repository<Book, std::string> saverReloaded;
-    CHECK(saver.saveAllToFile(savePath) &&
-              saverReloaded.loadFromFile(savePath) &&
-              collectSerializes(saver) == collectSerializes(saverReloaded),
-          "Repository: saveAllToFile + load lai khop 100%");
-
-    Repository<Loan, int> loans;
-    const Loan loan1(kFirstLoanNumber, "BD001", "S001",
-                     Date(20, 11, 2026), Date(27, 11, 2026), 1);
-    CHECK(loans.add(loan1) && !loans.add(loan1),
-          "Repository<Loan,int>: add phieu moi, trung so phieu tra false");
-    const Loan* foundLoan = loans.findByKey(kFirstLoanNumber);
-    CHECK(foundLoan != nullptr && foundLoan->getMaSach() == "S001" &&
-              loans.removeByKey(kFirstLoanNumber) && loans.empty(),
-          "Repository<Loan,int>: findByKey theo so phieu, removeByKey xoa phieu");
-}
-
-void testLibraryService() {
-    std::cout << "--- LibraryService (E2E) ---\n";
-    const std::filesystem::path dataDir = kTestDir / "library";
-    std::filesystem::create_directories(dataDir);
-    const std::string dirString = dataDir.string();
-    const std::string pastDate = Date::today().addDays(-30).toString();
-
-    std::string bookContent =
-        "S001|Lap Trinh C++|Bjarne Stroustrup|Giao Duc|150000|2020|350|";
-    bookContent += pastDate;
-    bookContent +=
-        "|0\nS002|Cau Truc Du Lieu|Robert Lafore|Giao Duc|120000|2019|420|";
-    bookContent += pastDate;
-    bookContent +=
-        "|0\nS003|Giai Tich 1|Nguyen Dinh Tri|Giao Duc|90000|2021|300|";
-    bookContent += pastDate;
-    bookContent += "|0\n";
-    std::string readerContent = "BD001|Nguyen Van An|";
-    readerContent += pastDate;
-    readerContent += "\nBD002|Tran Thi Binh|";
-    readerContent += pastDate;
-    readerContent += "\n";
-    CHECK(writeTextFile((dataDir / "Admin.txt").string(),
-                        "admin|123456\n") &&
-              writeTextFile((dataDir / "Sach.txt").string(), bookContent) &&
-              writeTextFile((dataDir / "BanDoc.txt").string(),
-                            readerContent) &&
-              writeTextFile((dataDir / "PhieuMuon.txt").string(), ""),
-          "LibraryService: ghi 4 file mau vao thu muc tam");
-
-    LibraryService service(dirString);
-    CHECK(service.loadAll(),
-          "LibraryService: loadAll doc 4 file mau thanh cong");
-    CHECK(service.authenticate("admin", "123456") &&
-              !service.authenticate("admin", "sai mat khau") &&
-              !service.authenticate("khong co", "123456"),
-          "LibraryService: dang nhap dung cho phep, sai mat khau / sai user bi tu choi");
-
-    const Date today = Date::today();
-    const Date futureDate = today.addDays(1);
-    const Book newBook("S004", "Nhap Mon Python", "Guido van Rossum",
-                       "Giao Duc", 110000, 2022, 280, today, 0);
-    CHECK(service.addBook(newBook).success &&
-              fileContains((dataDir / "Sach.txt").string(),
-                           "S004|Nhap Mon Python") &&
-              service.getAllBooks().size() == 4U,
-          "LibraryService: addBook ghi noi dong moi vao Sach.txt");
-    CHECK(!service.addBook(makeBook("S001")).success,
-          "LibraryService: addBook trung MaSach bi chan");
-    CHECK(!service.addBook(Book("S101", "Sach Loi", "Tac Gia", "NXB", -5,
-                                2020, 100, today, 0))
-               .success &&
-              !service.addBook(Book("S102", "Sach Loi", "Tac Gia", "NXB",
-                                    100, 2020, 0, today, 0))
-                   .success,
-          "LibraryService: addBook chan gia am va so trang 0");
-    CHECK(!service.addBook(Book("S103", "Sach Loi", "Tac Gia", "NXB", 100,
-                                MIN_PUBLISH_YEAR - 1, 100, today, 0))
-               .success &&
-              !service.addBook(Book("S104", "Sach Loi", "Tac Gia", "NXB",
-                                    100, 2020, 100, futureDate, 0))
-                   .success,
-          "LibraryService: addBook chan nam 999 va ngay nhap kho tuong lai");
-    CHECK(service.findBookByCode("S001") != nullptr &&
-              service.findBookByCode("S999") == nullptr,
-          "LibraryService: findBookByCode tim dung / tra nullptr khi khong co");
-    CHECK(service.searchBooksByTitle("lap trinh").size() == 1U &&
-              service.searchBooksByTitle("LAP TRINH").size() == 1U &&
-              service.searchBooksByAuthor("bjarnE").size() == 1U &&
-              service.searchBooksByTitle("khong co sach nay").empty(),
-          "LibraryService: tim theo ten/tac gia khong phan biet hoa thuong; khong thay tra rong");
-    CHECK(service.addReader(Reader("BD003", "Le Van Cuong", today)).success &&
-              !service.addReader(Reader("BD001", "Trung Ma", today)).success,
-          "LibraryService: addReader thanh cong, trung MaBanDoc bi chan");
-
-    int soPhieuMuon = 0;
-    CHECK(service.borrowBook("S001", "BD001", soPhieuMuon).success &&
-              soPhieuMuon == kFirstLoanNumber,
-          "LibraryService: muon sach tao phieu so 1");
-    const Loan* loan1 = service.findLoanByNumber(kFirstLoanNumber);
-    const Book* book1 = service.findBookByCode("S001");
-    CHECK(loan1 != nullptr && loan1->getTinhTrang() == 1 &&
-              loan1->getNgayMuon() == today &&
-              loan1->getNgayPhaiTra() == today.addDays(kLoanDurationDays) &&
-              book1 != nullptr &&
-              book1->getTinhTrang() == kFirstLoanNumber,
-          "LibraryService: phieu 1 co NgayPhaiTra = NgayMuon + 7, sach chuyen sang tinh trang 1");
-    int soPhieuMuon2 = 0;
-    CHECK(service.borrowBook("S002", "BD002", soPhieuMuon2).success &&
-              soPhieuMuon2 == kSecondLoanNumber &&
-              !service.borrowBook("S001", "BD002", soPhieuMuon2).success &&
-              !service.borrowBook("S003", "BD999", soPhieuMuon2).success &&
-              !service.borrowBook("S999", "BD001", soPhieuMuon2).success,
-          "LibraryService: phieu thu 2 la so 2; chan muon sach dang muon / sai ma ban doc / sai ma sach");
-    CHECK(!service.removeBook("S001").success,
-          "LibraryService: chan xoa sach khi tinhTrang != 0");
-
-    LibraryService reloaded(dirString);
-    CHECK(reloaded.loadAll() &&
-              reloaded.findLoanByNumber(kFirstLoanNumber) != nullptr &&
-              reloaded.findLoanByNumber(kFirstLoanNumber)->getTinhTrang() == 1 &&
-              reloaded.findLoanByNumber(kSecondLoanNumber) != nullptr &&
-              reloaded.findBookByCode("S001") != nullptr &&
-              reloaded.findBookByCode("S001")->getTinhTrang() ==
-                  kFirstLoanNumber &&
-              reloaded.getAllLoans().size() == 2U,
-          "LibraryService: service moi doc lai 2 file khop sau khi muon");
-
-    const ServiceResult returnResult =
-        service.returnBook(kFirstLoanNumber);
-    const Loan* loanAfterReturn =
-        service.findLoanByNumber(kFirstLoanNumber);
-    const Book* bookAfterReturn = service.findBookByCode("S001");
-    CHECK(returnResult.success && loanAfterReturn != nullptr &&
-              loanAfterReturn->getTinhTrang() == 0 &&
-              bookAfterReturn != nullptr &&
-              bookAfterReturn->getTinhTrang() == 0 &&
-              !service.returnBook(kFirstLoanNumber).success,
-          "LibraryService: tra sach dua phieu va sach ve tinh trang 0; chan tra lan 2");
-    LibraryService finalCheck(dirString);
-    CHECK(service.removeBook("S001").success && finalCheck.loadAll() &&
-              finalCheck.findBookByCode("S001") == nullptr &&
-              !fileContains((dataDir / "Sach.txt").string(), "S001|") &&
-              finalCheck.findLoanByNumber(kFirstLoanNumber) != nullptr &&
-              finalCheck.findLoanByNumber(kFirstLoanNumber)->getTinhTrang() == 0,
-          "LibraryService: xoa duoc sach sau khi da tra; Sach.txt da ghi de, phieu 1 van o tinh trang 0");
-}
-
 int main() {
-    std::error_code error;
-    std::filesystem::remove_all(kTestDir, error);
-    if (!std::filesystem::create_directories(kTestDir)) {
-        std::cout << "Khong tao duoc thu muc tam: " << kTestDir.string()
-                  << '\n';
-        return 1;
-    }
-
-    testDate();
-    testValidation();
-    testModels();
-    testRepository();
-    testLibraryService();
-
-    const int totalTests = g_passCount + g_failCount;
-    std::cout << "Tong: " << totalTests << " test, Pass: " << g_passCount
-              << ", Fail: " << g_failCount << '\n';
-    return (g_failCount == 0) ? 0 : 1;
+    enableAnsiColors();
+    TestRunner runner;
+    cout << "BO KIEM THU TU DONG - PRO_CTDL_3 (QUAN LY THU VIEN)\n";
+    testDate(runner);
+    testValidation(runner);
+    testModels(runner);
+    testRepository(runner);
+    testLibraryService(runner);
+    return runner.summary();
 }

@@ -1,166 +1,74 @@
-# Kịch Bản Quay Video Báo Cáo — PRO_CTDL_3 Hệ Thống Quản Lý Thư Viện
+# Kịch Bản Quay Video Báo Cáo — PRO_CTDL_3 (Quản Lý Thư Viện)
 
-- **Thời lượng:** 6–8 phút (mục tiêu 7 phút 30 giây).
-- **Hình thức:** Họp Google Meet, cả 4 thành viên cùng tham gia; luân phiên
-  share màn hình (mỗi người share phần mình demo, máy còn lại tắt mic khi
-  không nói).
-- **Ngôn ngữ:** Tiếng Việt, nói tự nhiên, không đọc thuộc lòng từng chữ —
-  lời thoại dưới đây là khung ý chính và câu mở đầu gợi ý cho từng người.
+- **Hình thức:** họp Google Meet, cả 4 thành viên cùng trình bày, bấm Record.
+- **Thời lượng mục tiêu:** 7–8 phút.
+- **Máy chạy demo chính:** 1 máy share màn hình (đề xuất máy của Khoa), các bạn khác nói theo phần của mình.
 
-## Phân đoạn 1 — Mở đầu (0:00–1:00) — Vinh
+## 0. Chuẩn bị trước khi bấm Record
 
-**Màn hình:** Slide tiêu đề (tên đề tài + tên 4 thành viên) hoặc cửa sổ
-VS Code mở thư mục dự án.
+- [ ] Chép lại thư mục `data/` từ file zip gốc để dữ liệu mẫu sạch (10 sách, 6 bạn đọc, 4 phiếu mượn).
+- [ ] Chạy `build.bat` một lần để chắc chắn đã biên dịch được `build/library_app.exe` và `build/test_runner.exe`.
+- [ ] Phóng to cỡ chữ Console lên 18–20pt, kéo cửa sổ đủ rộng (≥ 120 cột) để bảng sách không bị xuống dòng.
+- [ ] Mở sẵn VS Code với các file: `include/Entity.h`, `include/Repository.h`, `include/Models.h`, `data/Sach.txt`, `data/PhieuMuon.txt`.
+- [ ] Tắt thông báo Zalo/Messenger/Windows; thử mic của cả 4 bạn.
 
-**Lời thoại (Vinh):**
+---
 
-> "Chào thầy cô, chúng em là nhóm 4 sinh viên thực hiện đồ án PROJECT 3 —
-> Hệ thống Quản lý Thư viện viết bằng C++ theo hướng đối tượng, dùng Template
-> và STL. Nhóm em gồm Khoa, Nhật, Hiếu và em là Vinh. Trong 7 phút tới, nhóm
-> em sẽ trình bày kiến trúc OOP và Template của hệ thống, sau đó demo trực
-> tiếp 4 nhóm chức năng: đăng nhập, quản lý sách, quản lý bạn đọc và mượn trả
-> sách, kèm theo bộ kiểm thử tự động gồm 80 test case. Dữ liệu của hệ thống
-> được lưu trong 4 file text trong thư mục data: Admin, Sách, Bạn đọc và
-> Phiếu mượn."
+## Cảnh 1 — Mở đầu (0:00 – 0:50) · **Vinh**
 
-**Thao tác trên màn hình:** Mở thư mục `data/` cho thấy 4 file `Admin.txt`,
-`Sach.txt`, `BanDoc.txt`, `PhieuMuon.txt`; mở nhanh 1 file để thấy định dạng
-các trường phân cách bằng `|`.
+**Màn hình:** slide tiêu đề hoặc file `README.md`.
 
-## Phân đoạn 2 — Kiến trúc OOP & Template (1:00–2:45) — Khoa
+> "Em chào thầy/cô. Nhóm em gồm 4 thành viên: Khoa, Nhật, Hiếu và Vinh. Đề tài nhóm em bốc thăm được là **Project 3 — mã PRO_CTDL_3: Chương trình quản lý thư viện**. Chương trình cho phép nhân viên thư viện đăng nhập, quản lý sách, quản lý bạn đọc, lập phiếu mượn và trả sách. Toàn bộ dữ liệu được lưu trong 4 file: `Admin.txt`, `Sach.txt`, `BanDoc.txt` và `PhieuMuon.txt`. Nhóm em sẽ trình bày theo 4 tiêu chí chấm: hướng đối tượng và template, coding standard, chức năng và ràng buộc dữ liệu, sau đó là phần demo."
 
-**Màn hình:** VS Code mở `include/Entity.h`, `include/Repository.h`,
-`include/Models.h` và 1 cửa sổ terminal.
+## Cảnh 2 — Kiến trúc OOP & Template (0:50 – 2:30) · **Khoa**
 
-**Lời thoại (Khoa):**
+**Màn hình:** VS Code.
 
-> "Về kiến trúc, toàn bộ hệ thống được thiết kế theo hướng đối tượng. Lớp cơ
-> sở trừu tượng Entity khai báo 2 phương thức thuần ảo là serialize và
-> getEntityType; 4 lớp thực thể Admin, Book, Reader và Loan kế thừa Entity,
-> đóng gói toàn bộ dữ liệu ở private và kiểm tra hợp lệ ngay trong setter.
-> Lớp Date đóng gói ngày tháng, tự kiểm tra năm nhuận và cộng ngày bằng
-> mktime nên tự xử lý đúng qua cuối tháng và cuối năm. Điểm nhấn về Template
-> là Class Template Repository, khóa chính và kiểu thực thể đều là tham số
-> template: bên trong nó kết hợp std::list để giữ đúng thứ tự bản ghi và xóa
-> O(1), với std::map là cây Red-Black để tra cứu mã sách theo O(log n).
-> Ngoài ra nhóm dùng 2 Function Template là parseNumberInRange và findWhere.
-> Về Coding Standard, nhóm tuân thủ header guard, không dùng using namespace
-> std ở phạm vi toàn cục, không magic number, và sau đây em build trực tiếp
-> cho thầy cô xem."
+1. Mở `include/Entity.h`:
+   > "Lớp trừu tượng `Entity` có hàm hủy ảo và 2 hàm thuần ảo `serialize()` và `getEntityType()`. Bốn lớp `Admin`, `Book`, `Reader`, `Loan` kế thừa `Entity` và override 2 hàm này — đây là phần kế thừa và đa hình."
+2. Mở `include/Models.h`, chỉ vào lớp `Book`:
+   > "Mọi thuộc tính đều `private` có tiền tố `m_`, truy cập qua getter `const`. Lớp `Date` đóng gói ngày tháng, tự kiểm tra năm nhuận và cộng 7 ngày qua cuối tháng, cuối năm."
+3. Mở `include/Repository.h`:
+   > "Đây là **class template `Repository<T, KeyType>`** dùng chung cho cả 4 thực thể. Bên trong kết hợp `std::list` — danh sách liên kết kép giữ đúng thứ tự bản ghi, xóa O(1) — và `std::map` — cây đỏ đen để tra cứu theo khóa O(log n) và đảm bảo khóa không trùng. `static_assert` bắt buộc T phải kế thừa `Entity`. Ngoài ra còn có member template `findWhere<Predicate>` dùng để tìm sách theo tên, theo tác giả, và function template `parseNumberInRange<T>` dùng chung cho `int` và `long long`."
 
-**Thao tác trên màn hình:**
+## Cảnh 3 — Coding Standard & Kiểm thử tự động (2:30 – 3:30) · **Hiếu**
 
-1. Cuộn nhanh `Entity.h` (chỉ ra `virtual serialize() = 0`) và `Models.h`
-   (chỉ ra `Book : public Entity`, các getter/setter).
-2. Mở `Repository.h`, chỉ vào 2 thành viên `std::list<T> m_items` và
-   `std::map<KeyType, ...> m_index`, rồi chỉ vào `findWhere<Predicate>`.
-3. Gõ lệnh build trong terminal (lệnh trong `README.md`), dừng màn hình ở
-   kết quả **0 errors, 0 warnings**.
+**Màn hình:** Terminal tại thư mục gốc.
 
-## Phân đoạn 3 — Demo đăng nhập & quản lý sách (2:45–4:30) — Nhật
+1. Chạy lệnh build trong `README.md`:
+   > "Nhóm em biên dịch với cờ `-Wall -Wextra -Wpedantic` và kết quả là **0 lỗi, 0 cảnh báo**. Quy chuẩn nhóm áp dụng: header guard cho mọi file `.h`, `using namespace std` chỉ đặt trong file `.cpp`, đặt tên lớp PascalCase, hàm camelCase, thuộc tính `m_`, hằng số viết hoa và không dùng magic number."
+2. Chạy `.\build\test_runner.exe`:
+   > "Bộ kiểm thử tự động có **97 ca kiểm thử**, kiểm tra lớp Date, Validation, Repository và toàn bộ nghiệp vụ mượn trả, kể cả trường hợp ghi file lỗi thì dữ liệu được rollback. Tất cả đều Pass."
 
-**Màn hình:** Cửa sổ Console chạy `build\library_app.exe` (cỡ chữ 18–20pt,
-nền tối).
+## Cảnh 4 — Demo Đăng nhập & Quản lý sách (3:30 – 5:15) · **Nhật**
 
-**Lời thoại (Nhật):**
+**Màn hình:** chạy `.\build\library_app.exe`.
 
-> "Em demo phần đăng nhập và quản lý sách. Màn hình đăng nhập hiển thị khung
-> dấu sao theo đúng mẫu đề bài. Em nhập sai mật khẩu trước: mật khẩu chỉ
-> hiện dấu sao, bấm phím mũi tên không sinh ký tự rác. Nhấn ESC thì chương
-> trình thoát ngay. Giờ em đăng nhập lại bằng tài khoản mẫu admin, mật khẩu
-> 123456. Vào menu chính, em chọn quản lý sách: bảng hiển thị đủ 9 cột, sách
-> sẵn sàng hiện màu xanh, sách đang mượn hiện màu khác kèm số phiếu. Em thêm
-> một cuốn sách mới, rồi mở file Sach.txt cho thấy dòng mới đã được ghi nối
-> vào cuối file. Cuối cùng em tìm kiếm theo tên và theo tác giả, tìm không
-> phân biệt hoa thường."
+1. **Đăng nhập sai:** gõ `user1` / `abc` → báo lỗi đỏ *"Sai user hoac password! Con 2 lan thu"*.
+   > "Mật khẩu được che bằng dấu sao, bấm phím mũi tên cũng không sinh ký tự rác. Nếu sai 3 lần chương trình tự thoát, và bấm ESC thì thoát ngay."
+2. **Đăng nhập đúng:** `user1` / `12345678` → vào Menu chính.
+3. **1 → 1 Hiển thị sách:** bảng 9 cột, sách sẵn sàng màu xanh, sách đang mượn màu đỏ.
+4. **Thêm sách:** `1 → 2`, nhập `S011 | Giai tich 1 | Nguyen Dinh Tri | Giao duc | 85000 | 2019 | 280 | (Enter = hôm nay)` → thông báo xanh. Chuyển qua VS Code mở `data/Sach.txt` → dòng S011 nằm ở **cuối file** (ghi nối).
+5. **Thêm trùng mã:** nhập `S002` → *"Sach da ton tai"* và hủy chức năng → chọn `1` để tiếp tục.
+6. **Tìm kiếm:** `1 → 4 → 2`, từ khóa `giai` → tìm được "Giai tich 1" và "Cau truc du lieu va giai thuat" (không phân biệt hoa thường).
 
-**Thao tác trên màn hình:**
+## Cảnh 5 — Demo Bạn đọc & Ràng buộc dữ liệu (5:15 – 6:15) · **Hiếu**
 
-1. Chạy `.\build\library_app.exe`; nhập sai mật khẩu 1 lần (chỉ thấy `*`);
-   bấm vài phím mũi tên trong ô Password (không có ký tự rác); nhấn `ESC`
-   (chương trình thoát).
-2. Chạy lại, đăng nhập `admin` / `123456` thành công.
-3. Menu chính → `1. Quan li sach` → hiển thị bảng 9 cột.
-4. Thêm sách mới (ví dụ mã `S009`, giá `99000`, năm `2023`, `100` trang) →
-   mở `data\Sach.txt` bằng Notepad/VS Code, dòng `S009` đã nằm cuối file.
-5. Tìm kiếm: nhập từ khóa `lap trinh` (chữ thường) → vẫn tìm thấy sách
-   "Lap trinh C++ co ban".
+1. **3 → 2 Thêm bạn đọc:** `BD007 | Hoang Van Long | Enter` → thành công, mở `BanDoc.txt` cho thấy dòng mới ở cuối.
+2. **Ràng buộc:**
+   - Thêm sách với giá bán `-5` → báo lỗi đỏ và hủy chức năng.
+   - Năm phát hành `2030` → báo lỗi (không được ở tương lai).
+   - Xóa sách `S003` (đang được mượn) → *"Khong the xoa sach do sach dang duoc muon"*.
 
-## Phân đoạn 4 — Demo bạn đọc, ràng buộc & kiểm thử (4:30–6:00) — Hiếu
+## Cảnh 6 — Demo Mượn / Trả sách (6:15 – 7:30) · **Khoa**
 
-**Màn hình:** Cửa sổ Console (tiếp tục phiên demo) rồi chuyển sang terminal
-chạy `test_runner.exe`.
+1. **2 → 2 Mượn sách:** mã sách `S011`, mã bạn đọc `BD007` → tạo **phiếu số 5**, ngày mượn hôm nay, ngày phải trả +7 ngày.
+   > "Số phiếu bằng số phiếu lớn nhất cộng 1, tình trạng phiếu là 1, tình trạng sách được cập nhật bằng số phiếu."
+2. Mở `Sach.txt` (S011 có tình trạng `5`) và `PhieuMuon.txt` (dòng `5|BD007|S011|...|1`) → chứng minh 2 file được cập nhật đồng bộ.
+3. Mượn lại `S011` → bị chặn vì sách đang được mượn.
+4. **2 → 3 Trả sách:** nhập số phiếu `5` → phiếu và sách đều về `0`. Trả lại phiếu `5` lần nữa → bị chặn.
+5. **1 → 3 Xóa sách** `S011` → xóa thành công, `Sach.txt` được ghi đè và không còn S011.
 
-**Lời thoại (Hiếu):**
+## Cảnh 7 — Kết luận (7:30 – 8:00) · **Vinh**
 
-> "Tiếp theo là quản lý bạn đọc và phần kiểm chứng ràng buộc dữ liệu. Em mở
-> danh sách bạn đọc rồi thêm một bạn đọc mới, bạn này dùng được ngay để mượn
-> sách. Sau đó em cố tình nhập sai để cho thấy hệ thống chặn đúng luật: thêm
-> sách trùng mã thì báo sách đã tồn tại; nhập giá âm thì bị từ chối; xóa cuốn
-> sách đang được mượn thì hệ thống báo không thể xóa do sách đang được mượn.
-> Cuối cùng em chạy bộ kiểm thử tự động: 80 test bao phủ lớp Date, Validation,
-> Models, Repository và toàn bộ luồng nghiệp vụ mượn trả của LibraryService.
-> Kết quả pass 100 phần trăm, không cần thao tác tay."
-
-**Thao tác trên màn hình:**
-
-1. Menu chính → `3. Quan li ban doc` → hiển thị bảng → thêm bạn đọc mới
-   (ví dụ mã `BD006`).
-2. Thử thêm sách trùng mã `S001` → thông báo "Sach da ton tai".
-3. Thử thêm sách giá `-5` (hoặc nhập chữ vào ô giá bán) → bị từ chối, quay
-   lại menu mà không mất dữ liệu.
-4. Thử xóa sách đang mượn (ví dụ `S002`, tình trạng khác `0`) → thông báo
-   "Khong the xoa sach do sach dang duoc muon".
-5. Chuyển sang terminal, chạy `.\build\test_runner.exe`, dừng màn hình ở
-   dòng cuối `Tong: 80 test, Pass: 80, Fail: 0`.
-
-## Phân đoạn 5 — Demo mượn/trả & kết luận (6:00–7:30) — Khoa & Vinh
-
-**Màn hình:** Cửa sổ Console (Khoa), sau đó quay lại slide kết thúc (Vinh).
-
-**Lời thoại (Khoa):**
-
-> "Phần cuối về nghiệp vụ, em demo mượn và trả sách. Em mượn cuốn S001 cho
-> bạn đọc BD001: hệ thống tự sinh số phiếu là số tiếp theo, ngày mượn là hôm
-> nay và ngày phải trả tự tính bằng ngày mượn cộng 7 ngày. Mở file Sach.txt
-> và PhieuMuon.txt cho thấy 2 file đã đồng bộ: sách chuyển sang tình trạng
-> bằng số phiếu, phiếu mới có tình trạng đang mượn. Giờ em trả sách: cả phiếu
-> và sách đều về tình trạng 0. Và vì sách đã về trạng thái sẵn sàng nên giờ
-> em xóa được nó, file Sach.txt đã được ghi đè lại."
-
-**Thao tác trên màn hình (Khoa):**
-
-1. Menu chính → `2. Quan li phieu muon` → mượn sách `S001` cho `BD001` →
-   ghi nhớ số phiếu hiện trên màn hình.
-2. Mở `data\Sach.txt` và `data\PhieuMuon.txt`: chỉ ra `S001` có tình trạng
-   bằng số phiếu vừa tạo và dòng phiếu mới có `NgayPhaiTra` bằng
-   `NgayMuon + 7` ngày.
-3. Trả sách theo số phiếu vừa tạo → cả 2 file cập nhật về `0`.
-4. Xóa sách `S001` thành công → mở lại `Sach.txt`, dòng `S001` đã biến mất.
-
-**Lời thoại (Vinh — kết luận):**
-
-> "Tóm lại, hệ thống đã đạt đủ 3 tiêu chí kỹ thuật: thiết kế OOP và Template
-> đầy đủ, tuân thủ C++ Coding Standard với 0 warnings, và toàn bộ chức năng
-> cùng ràng buộc dữ liệu đều chạy đúng, có bộ test tự động 80 test pass 100
-> phần trăm. Hạn chế còn lại là chương trình mới chạy trên Windows Console,
-> chưa có giao diện đồ họa và chưa tính tiền phạt quá hạn — đó là hướng phát
-> triển tiếp theo của nhóm. Cảm ơn thầy cô đã lắng nghe, nhóm em sẵn sàng trả
-> lời câu hỏi."
-
-## Checklist trước khi bấm Record trên Google Meet
-
-- [ ] Tăng cỡ chữ Terminal/Console lên **18–20pt**, nền tối để bảng màu hiện
-      rõ trên bản ghi video.
-- [ ] Tắt thông báo Zalo/Messenger/Windows trên máy người share màn hình.
-- [ ] Reset thư mục `data/` về trạng thái dữ liệu mẫu sạch trước khi bấm quay
-      (`git checkout -- data/`).
-- [ ] Build trước cả 2 file `.exe` (`library_app.exe` và `test_runner.exe`)
-      để lúc quay chỉ việc chạy, không chờ biên dịch.
-- [ ] Thử mic cả 4 thành viên 10 giây trước khi bắt đầu; chuyển người nói
-      mượt mà (để 1 máy chạy demo chính hoặc luân phiên share màn hình đã mở
-      sẵn).
-- [ ] Tắt toàn bộ ứng dụng không liên quan, đóng các tab trình duyệt nhạy cảm.
-- [ ] Chuẩn bị sẵn 1 file `Sach.txt` dự phòng nếu demo thêm sách bị lỗi giữa
-      chừng (copy lại từ Git).
-- [ ] Bấm Record, đợi 3 giây rồi mới bắt đầu nói câu đầu tiên.
+> "Tóm lại, chương trình của nhóm em đáp ứng đầy đủ các chức năng của đề bài: đăng nhập có che mật khẩu và phím ESC, quản lý sách, quản lý phiếu mượn, thêm phần quản lý bạn đọc và tìm kiếm sách. Mã nguồn cài đặt theo hướng đối tượng với class template `Repository`, tuân thủ coding standard và có 97 ca kiểm thử tự động. Hạn chế là giao diện chỉ hiển thị tiếng Việt không dấu để tránh lỗi font trên Console Windows; hướng phát triển là thêm chức năng sửa thông tin sách và tính tiền phạt trả trễ. Nhóm em xin cảm ơn thầy/cô đã lắng nghe."

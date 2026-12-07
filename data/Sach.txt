@@ -1,8 +1,11 @@
-S001|Lap trinh C++ co ban|Nguyen Van A|NXB Giao Duc|120000|2020|350|10/01/2024|0
-S002|Cau truc du lieu va giai thuat|Tran Thi B|NXB Khoa Hoc|150000|2021|420|15/02/2024|1
-S003|Nhap mon lap trinh Python|Le Van C|NXB Tre|99000|2022|300|20/03/2024|0
-S004|Co so du lieu SQL Server|Pham Van D|NXB Thong Ke|180000|2019|500|05/04/2023|2
-S005|Lap trinh huong doi tuong|Hoang Thi E|NXB Giao Duc|135000|2023|380|12/05/2024|0
-S006|Mang may tinh|Do Van F|NXB Khoa Hoc|165000|2020|450|18/06/2023|0
-S007|He dieu hanh|Bui Thi G|NXB Tre|145000|2021|400|22/07/2024|3
-S008|Tri tue nhan tao|Vu Van H|NXB Khoa Hoc|220000|2024|520|30/08/2024|0
+S001|De Men phieu luu ky|To Hoai|Kim Dong|45000|1941|144|15/03/2025|0
+S002|Nha gia kim|Paulo Coelho|Hoi Nha van|79000|1988|228|20/03/2025|0
+S003|Dac nhan tam|Dale Carnegie|Tong hop TP.HCM|86000|1936|320|02/04/2025|2
+S004|Cau truc du lieu va giai thuat|Do Xuan Loi|Khoa hoc va Ky thuat|95000|1995|300|10/05/2025|0
+S005|Lap trinh huong doi tuong C++|Pham Van At|Giao thong Van tai|120000|2005|420|18/06/2025|3
+S006|Tat den|Ngo Tat To|Van hoc|52000|1939|180|01/08/2025|0
+S007|So do|Vu Trong Phung|Van hoc|60000|1936|250|01/08/2025|0
+S008|Cho toi xin mot ve di tuoi tho|Nguyen Nhat Anh|Tre|80000|2008|216|12/09/2025|4
+S009|Clean Code|Robert C. Martin|Prentice Hall|450000|2008|464|05/01/2026|0
+S010|Introduction to Algorithms|Thomas H. Cormen|MIT Press|1250000|2009|1312|20/02/2026|0
+1|MinhHiu|MinhHiu|MH|50000|2007|123|26/11/2026|5

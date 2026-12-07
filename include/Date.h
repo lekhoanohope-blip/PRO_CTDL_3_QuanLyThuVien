@@ -3,65 +3,56 @@
 
 #include <string>
 
-/// Lop gia tri dong goi ngay/thang/nam theo lich thuc.
-/// Constructor mac dinh tao 01/01/2000; constructor co tham so giu
-/// nguyen gia tri truyen vao (ke ca ngay khong hop le) — dung isValid()
-/// de kiem tra truoc khi dung trong nghiep vu.
+/// So ngay toi thieu cua mot thang / ngay dau tien cua thang.
+constexpr int FIRST_DAY_OF_MONTH = 1;
+/// Thang dau tien va thang cuoi cung trong nam.
+constexpr int FIRST_MONTH = 1;
+constexpr int LAST_MONTH = 12;
+/// Gioi han nam hop le cua lop Date (dinh dang yyyy 4 chu so).
+constexpr int MIN_VALID_YEAR = 1000;
+constexpr int MAX_VALID_YEAR = 9999;
+
+/// Lop gia tri dai dien cho mot ngay lich (dd/mm/yyyy).
+/// Dam bao luon hop le theo lich thuc te, ke ca nam nhuan.
 class Date {
 public:
     /// Tao ngay mac dinh 01/01/2000.
     Date();
 
-    /// Tao ngay tu ngay/thang/nam cho truoc.
+    /// Tao ngay tu ngay/thang/nam. Nem std::invalid_argument neu ngay khong hop le.
     Date(int day, int month, int year);
-
-    /// Kiem tra nam co phai nam nhuan khong (chia het cho 4 va
-    /// khong chia het cho 100, tru khi chia het cho 400).
-    static bool isLeapYear(int year);
-
-    /// Kiem tra ngay co hop le theo lich thuc khong: thang 1..12,
-    /// ngay dung so ngay cua thang, 29/02 chi ton tai o nam nhuan.
-    static bool isValid(int day, int month, int year);
-
-    /// Kiem tra ngay hien dang chua co hop le theo lich thuc khong.
-    bool isValid() const;
-
-    /// Tra ve so ngay cua thang trong nam cho truoc (thang 2 tinh
-    /// ca nam nhuan); tra ve 0 neu thang ngoai 1..12.
-    static int daysInMonth(int month, int year);
 
     /// Lay ngay hien tai cua he thong.
     static Date today();
 
-    /// Tra ve ngay moi bang ngay hien tai cong them so ngay cho truoc
-    /// (days co the am). Tinh dung qua cuoi thang va chuyen nam.
-    Date addDays(int days) const;
+    /// Kiem tra nam nhuan theo lich Gregory.
+    static bool isLeapYear(int year);
 
-    /// Dinh dang ngay thanh "dd/mm/yyyy", co so 0 o truoc khi can.
-    std::string toString() const;
+    /// So ngay cua thang trong nam cho truoc.
+    static int daysInMonth(int month, int year);
 
-    /// Doc ngay tu chuoi "dd/mm/yyyy" (chap nhan ca "1/2/2026").
-    /// Tra ve false va khong doi outDate khi chuoi sai dinh dang
-    /// hoac ngay khong hop le.
+    /// Kiem tra bo (ngay, thang, nam) co hop le hay khong.
+    static bool isValid(int day, int month, int year);
+
+    /// Doc ngay tu chuoi dd/mm/yyyy. Tra ve false neu sai dinh dang hoac ngay khong ton tai.
     static bool fromString(const std::string& text, Date& outDate);
 
-    /// Lay ngay trong thang.
+    /// Tra ve ngay moi sau khi cong them so ngay (days >= 0).
+    Date addDays(int days) const;
+
+    /// Chuyen ngay thanh chuoi dd/mm/yyyy.
+    std::string toString() const;
+
     int getDay() const;
-
-    /// Lay thang trong nam.
     int getMonth() const;
-
-    /// Lay nam.
     int getYear() const;
 
-    /// So sanh bang nhau.
     bool operator==(const Date& other) const;
-
-    /// So sanh nho hon (theo thu tu nam, thang, ngay).
+    bool operator!=(const Date& other) const;
     bool operator<(const Date& other) const;
-
-    /// So sanh nho hon hoac bang.
     bool operator<=(const Date& other) const;
+    bool operator>(const Date& other) const;
+    bool operator>=(const Date& other) const;
 
 private:
     int m_day;

@@ -6,98 +6,92 @@
 #include <list>
 #include <map>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
+#include "Entity.h"
 #include "Validation.h"
 
-/// Kho luu tru tong quat ket hop Danh sach lien ket kep (std::list)
-/// va Cay tim kiem can bang (std::map) de tra cuu khoa chinh O(log n).
-/// - std::list giu dung thu tu ban ghi, xoa O(1) khong lam vo hieu
-///   hoa iterator cua cac phan tu khac.
-/// - std::map (Red-Black Tree) anh xa khoa chinh -> iterator trong list.
-/// Dung chung cho ca 4 thuc the: Admin, Book, Reader (khoa string)
-/// va Loan (khoa int). Moi T phai co getKey() tra KeyType, serialize()
-/// const va static bool fromFileLine(const std::string&, T&).
+/// Class Template: kho luu tru tong quat dung chung cho moi thuc the (Admin, Book, Reader, Loan).
+///
+/// Ket hop 2 cau truc du lieu:
+///  - std::list<T>: danh sach lien ket kep, giu dung thu tu ban ghi nhu trong file,
+///    xoa O(1) ma khong lam mat hieu luc cac iterator con lai.
+///  - std::map<KeyType, iterator>: cay tim kiem can bang (Red-Black Tree),
+///    tra cuu theo khoa chinh O(log n) va dam bao khoa duy nhat.
+///
+/// Yeu cau voi T: ke thua Entity, co ham getKey(), serialize() va
+/// static bool fromFileLine(const std::string&, T&).
 template <typename T, typename KeyType>
 class Repository {
+    static_assert(std::is_base_of<Entity, T>::value, "T phai ke thua lop Entity");
+
 public:
-    /// Kiem tra kho co rong khong.
-    bool empty() const {
-        return m_items.empty();
+    Repository() = default;
+
+    /// Sao chep: copy danh sach roi xay dung lai chi muc (iterator cu khong dung duoc).
+    Repository(const Repository& other) : m_items(other.m_items) {
+        rebuildIndex();
     }
 
-    /// Bi danh cua empty(), giu tuong thich voi khung K1
-    /// (smoke test Moc 1 dung isEmpty()).
-    bool isEmpty() const {
-        return empty();
-    }
-
-    /// So ban ghi hien co trong kho.
-    std::size_t size() const {
-        return m_items.size();
-    }
-
-    /// Toan bo ban ghi theo dung thu tu trong file (chi doc).
-    const std::list<T>& items() const {
-        return m_items;
-    }
-
-    /// Kiem tra khoa da ton tai trong kho chua (O(log n)).
-    bool exists(const KeyType& key) const {
-        return m_index.find(key) != m_index.end();
-    }
-
-    /// Tra cuu khoa chinh O(log n); tra ve nullptr neu khong co.
-    const T* findByKey(const KeyType& key) const {
-        const auto found = m_index.find(key);
-        if (found == m_index.end()) {
-            return nullptr;
+    Repository& operator=(const Repository& other) {
+        if (this != &other) {
+            m_items = other.m_items;
+            rebuildIndex();
         }
-        return &(*(found->second));
+        return *this;
     }
 
-    /// Ban ghi sua duoc theo khoa; tra ve nullptr neu khong co.
-    T* findByKey(const KeyType& key) {
-        const auto found = m_index.find(key);
-        if (found == m_index.end()) {
-            return nullptr;
+    Repository(Repository&& other) : m_items(std::move(other.m_items)) {
+        rebuildIndex();
+        other.clear();
+    }
+
+    Repository& operator=(Repository&& other) {
+        if (this != &other) {
+            m_items = std::move(other.m_items);
+            rebuildIndex();
+            other.clear();
         }
-        return &(*(found->second));
+        return *this;
     }
 
-    /// Bi danh cua findByKey (ban sua duoc), giu tuong thich voi
-    /// code da dung ten nay trong LibraryService.
-    T* findMutable(const KeyType& key) {
-        return findByKey(key);
-    }
+    ~Repository() = default;
 
-    /// Them ban ghi moi; tra ve false neu khoa da ton tai (khong ghi de).
+    /// Them phan tu moi. Tra ve false neu khoa da ton tai.
     bool add(const T& item) {
         const KeyType key = item.getKey();
         if (exists(key)) {
             return false;
         }
         m_items.push_back(item);
-        auto it = m_items.end();
-        --it;
-        m_index[key] = it;
+        typename std::list<T>::iterator last = m_items.end();
+        --last;
+        m_index[key] = last;
         return true;
     }
 
-    /// Ghi de ban ghi co cung khoa, giu nguyen vi tri;
-    /// tra ve false neu khoa chua co.
-    bool update(const T& item) {
-        const auto found = m_index.find(item.getKey());
-        if (found == m_index.end()) {
-            return false;
-        }
-        *(found->second) = item;
-        return true;
+    /// Kiem tra khoa co ton tai - O(log n).
+    bool exists(const KeyType& key) const {
+        return m_index.find(key) != m_index.end();
     }
 
-    /// Xoa theo khoa O(1) khoi ca list va map; false neu khong co.
+    /// Tim phan tu theo khoa (chi doc). Tra ve nullptr neu khong co.
+    const T* findByKey(const KeyType& key) const {
+        const typename IndexMap::const_iterator found = m_index.find(key);
+        return found == m_index.end() ? nullptr : &(*found->second);
+    }
+
+    /// Tim phan tu theo khoa (cho phep sua thuoc tinh khong phai khoa).
+    T* findByKey(const KeyType& key) {
+        const typename IndexMap::iterator found = m_index.find(key);
+        return found == m_index.end() ? nullptr : &(*found->second);
+    }
+
+    /// Xoa phan tu theo khoa - tim O(log n), xoa khoi list O(1).
     bool removeByKey(const KeyType& key) {
-        const auto found = m_index.find(key);
+        const typename IndexMap::iterator found = m_index.find(key);
         if (found == m_index.end()) {
             return false;
         }
@@ -106,9 +100,7 @@ public:
         return true;
     }
 
-    /// Loc ban ghi theo dieu kien tuy y (member function template).
-    /// Dung cho tim kiem theo TenSach / TacGia (chuoi con, khong
-    /// phan biet hoa/thuong). Tra ve con tro chi doc.
+    /// Member function template: loc cac phan tu thoa man dieu kien predicate.
     template <typename Predicate>
     std::vector<const T*> findWhere(Predicate predicate) const {
         std::vector<const T*> results;
@@ -120,105 +112,110 @@ public:
         return results;
     }
 
-    /// Loc ban ghi theo dieu kien tuy y, tra ve con tro sua duoc.
-    template <typename Predicate>
-    std::vector<T*> findWhereMutable(Predicate predicate) {
-        std::vector<T*> results;
-        for (T& item : m_items) {
-            if (predicate(item)) {
-                results.push_back(&item);
-            }
+    /// Lay toan bo phan tu theo dung thu tu luu tru.
+    std::vector<const T*> getAll() const {
+        std::vector<const T*> results;
+        for (const T& item : m_items) {
+            results.push_back(&item);
         }
         return results;
     }
 
-    /// Khoa lon nhat hien co (chi dung khi KeyType la so);
-    /// tra ve KeyType() neu kho rong. Dung de sinh SoPhieuMuon = max + 1.
-    KeyType maxKey() const {
-        if (m_index.empty()) {
-            return KeyType();
-        }
-        return m_index.rbegin()->first;
+    std::size_t size() const {
+        return m_items.size();
     }
 
-    /// Xoa toan bo ban ghi khoi RAM.
+    bool empty() const {
+        return m_items.empty();
+    }
+
     void clear() {
         m_items.clear();
         m_index.clear();
     }
 
-    /// Nap toan bo file: tu dong bo qua dong trong, chiu ca CRLF
-    /// (\r\n) va LF (\n); dong sai dinh dang bi bo qua va doc tiep.
-    /// Tra ve false chi khi khong mo duoc file.
-    bool loadFromFile(const std::string& filePath) {
-        std::ifstream input(filePath);
+    /// Doc toan bo file vao kho (xoa du lieu cu). Bo qua dong trong, xu ly CRLF/LF.
+    /// skippedLines: so dong sai dinh dang hoac trung khoa bi bo qua.
+    /// Tra ve false neu khong mo duoc file.
+    bool loadFromFile(const std::string& filePath, std::size_t& skippedLines) {
+        skippedLines = 0;
+        std::ifstream input(filePath.c_str());
         if (!input.is_open()) {
             return false;
         }
         clear();
         std::string line;
         while (std::getline(input, line)) {
-            if (!line.empty() && line.back() == '\r') {
-                line.pop_back();
-            }
+            line = Validation::removeCarriageReturn(line);
             if (Validation::isBlank(line)) {
                 continue;
             }
             T item;
-            if (T::fromFileLine(line, item)) {
-                add(item);
+            if (!T::fromFileLine(line, item) || !add(item)) {
+                ++skippedLines;
             }
         }
         return true;
     }
 
-    /// Ghi de toan bo kho ra file (moi ban ghi 1 dong).
-    /// Tra ve false khi loi mo/ghi file.
+    /// Ghi de (overwrite) toan bo kho ra file.
     bool saveAllToFile(const std::string& filePath) const {
-        std::ofstream output(filePath, std::ios::trunc);
+        std::ofstream output(filePath.c_str(), std::ios::out | std::ios::trunc);
         if (!output.is_open()) {
             return false;
         }
         for (const T& item : m_items) {
-            output << item.serialize() << '\n';
-            if (!output) {
-                return false;
-            }
+            const Entity& entity = item;  // goi da hinh qua lop co so
+            output << entity.serialize() << '\n';
         }
-        return static_cast<bool>(output);
+        output.flush();
+        return output.good();
     }
 
-    /// Ghi noi 1 ban ghi vao cuoi file. Neu file khong rong va byte
-    /// cuoi khac '\n' thi chen '\n' truoc de tranh dinh 2 ban ghi
-    /// chung 1 dong. Tra ve false khi loi mo/ghi file.
+    /// Ghi noi (append) 1 phan tu vao cuoi file.
+    /// Neu file khong rong va chua ket thuc bang '\n' thi tu them '\n' truoc.
     bool appendToFile(const std::string& filePath, const T& item) const {
-        std::ifstream input(filePath, std::ios::ate);
-        bool needsNewline = false;
-        if (input.is_open()) {
-            const std::streamoff fileSize =
-                static_cast<std::streamoff>(input.tellg());
-            if (fileSize > 0) {
-                constexpr std::streamoff LAST_BYTE_OFFSET = -1;
-                input.seekg(LAST_BYTE_OFFSET, std::ios::end);
-                const char lastChar = static_cast<char>(input.get());
-                needsNewline = (lastChar != '\n');
+        bool needsNewLine = false;
+        {
+            std::ifstream input(filePath.c_str(), std::ios::in | std::ios::binary);
+            if (input.is_open()) {
+                input.seekg(0, std::ios::end);
+                const std::streamoff fileSize = input.tellg();
+                if (fileSize > 0) {
+                    input.seekg(fileSize - 1, std::ios::beg);
+                    char lastCharacter = '\0';
+                    input.get(lastCharacter);
+                    needsNewLine = (lastCharacter != '\n');
+                }
             }
-            input.close();
         }
-        std::ofstream output(filePath, std::ios::app);
+
+        std::ofstream output(filePath.c_str(), std::ios::out | std::ios::app);
         if (!output.is_open()) {
             return false;
         }
-        if (needsNewline) {
+        if (needsNewLine) {
             output << '\n';
         }
-        output << item.serialize() << '\n';
-        return static_cast<bool>(output);
+        const Entity& entity = item;
+        output << entity.serialize() << '\n';
+        output.flush();
+        return output.good();
     }
 
 private:
+    typedef std::map<KeyType, typename std::list<T>::iterator> IndexMap;
+
+    /// Xay dung lai chi muc map tu danh sach list.
+    void rebuildIndex() {
+        m_index.clear();
+        for (typename std::list<T>::iterator it = m_items.begin(); it != m_items.end(); ++it) {
+            m_index[it->getKey()] = it;
+        }
+    }
+
     std::list<T> m_items;
-    std::map<KeyType, typename std::list<T>::iterator> m_index;
+    IndexMap m_index;
 };
 
 #endif  // LIBRARY_REPOSITORY_H

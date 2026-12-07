@@ -3,18 +3,23 @@
 
 #include <string>
 
-/// Lop co so truu tuong cho moi thuc the luu tru trong he thong.
-/// Cung cap giao dien chung de tuan tu hoa va nhan dien loai thuc the,
-/// cho phep Repository<T, KeyType> lam viec da hinh voi moi loai.
+/// Lop co so truu tuong cho moi thuc the luu tru trong file .txt
+/// (Admin, Book, Reader, Loan). Cung cap giao dien da hinh chung.
 class Entity {
 public:
-    /// Huy ao de giai phong dung doi tuong lop dan xuat qua con tro lop co so.
+    Entity() = default;
+    Entity(const Entity&) = default;
+    Entity& operator=(const Entity&) = default;
+    Entity(Entity&&) = default;
+    Entity& operator=(Entity&&) = default;
+
+    /// Huy ao de giai phong dung qua con tro lop co so.
     virtual ~Entity() = default;
 
-    /// Tuan tu hoa thuc the thanh mot dong file, cac truong noi bang '|'.
+    /// Chuyen doi tuong thanh 1 dong du lieu (cac truong phan cach bang '|').
     virtual std::string serialize() const = 0;
 
-    /// Tra ve ten loai thuc the ("Admin", "Book", "Reader", "Loan").
+    /// Ten loai thuc the (dung khi hien thi / ghi log).
     virtual std::string getEntityType() const = 0;
 };
 

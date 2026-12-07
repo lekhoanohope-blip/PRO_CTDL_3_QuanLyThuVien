@@ -1,123 +1,113 @@
-#ifndef LIBRARY_CONSOLEUI_H
-#define LIBRARY_CONSOLEUI_H
+#ifndef LIBRARY_CONSOLE_UI_H
+#define LIBRARY_CONSOLE_UI_H
 
-#include <list>
 #include <string>
+#include <vector>
 
-#include "Models.h"
-#include "Validation.h"
-
-/// Mau chu hien thi tren console.
-enum class ConsoleColor { Default, Green, Red, Yellow, Cyan, White };
-
-/// Phim ESC dung de huy thao tac dang nhap.
-inline constexpr int ESC_KEY = 27;
-/// Phim Backspace dung de xoa ky tu khi nhap lieu.
-inline constexpr int BACKSPACE_KEY = 8;
-
-/// Lop tien ich giao dien console. Toan bo code phu thuoc Windows
-/// (mau sac, doc phim) deu duoc dong goi o day; cac lop khac chi goi
-/// cac ham tinh nay va khong bao gio cham truc tiep toi Windows API.
-class ConsoleUI {
-public:
-    /// @brief Dat mau chu cho cac dong in tiep theo.
-    /// @param color Mau can dat.
-    static void setColor(ConsoleColor color);
-
-    /// @brief Tra mau chu ve mac dinh cua console.
-    static void resetColor();
-
-    /// @brief Xoa toan bo noi dung man hinh console.
-    static void clearScreen();
-
-    /// @brief In tieu de trong khung dau '*' rong 30 ky tu, chu can giua, mau Cyan.
-    /// @param title Tieu de can in (tieng Viet khong dau).
-    static void printHeader(const std::string& title);
-
-    /// @brief In thong bao thanh cong bang mau xanh la.
-    /// @param message Noi dung thong bao.
-    static void printSuccess(const std::string& message);
-
-    /// @brief In thong bao loi bang mau do.
-    /// @param message Noi dung thong bao.
-    static void printError(const std::string& message);
-
-    /// @brief In thong bao canh bao bang mau vang.
-    /// @param message Noi dung thong bao.
-    static void printWarning(const std::string& message);
-
-    /// @brief In thong bao thong tin bang mau mac dinh.
-    /// @param message Noi dung thong bao.
-    static void printInfo(const std::string& message);
-
-    /// @brief Hieu ung quyen sach bay tu ke toi ban doc khi muon sach thanh cong.
-    /// @param tenSach Ten sach vua muon, in o giua quyen sach (cat ngan neu dai).
-    static void playBorrowAnimation(const std::string& tenSach);
-
-    /// @brief Hieu ung quyen sach bay tro ve ke khi tra sach thanh cong.
-    /// @param tenSach Ten sach vua tra, in o giua quyen sach (cat ngan neu dai).
-    static void playReturnAnimation(const std::string& tenSach);
-
-    /// @brief Tam dung man hinh cho toi khi nguoi dung nhan mot phim bat ky.
-    static void pause();
-
-    /// @brief Doc mot dong chuoi tu ban phim, ho tro Backspace va huy bang ESC.
-    /// @param prompt Chuoi goi y in truoc khi doc.
-    /// @param outValue Chuoi doc duoc (khong bao gom ky tu xuong dong).
-    /// @return true neu doc xong bang Enter, false neu nguoi dung nhan ESC.
-    static bool readLine(const std::string& prompt, std::string& outValue);
-
-    /// @brief Doc mat khau tu ban phim, hien thi '*' thay cho ky tu that.
-    /// @param prompt Chuoi goi y in truoc khi doc.
-    /// @param outValue Mat khau doc duoc.
-    /// @return true neu doc xong bang Enter, false neu nguoi dung nhan ESC.
-    static bool readPassword(const std::string& prompt, std::string& outValue);
-
-    /// @brief Doc mot truong so co kiem tra khoang gia tri, lap lai toi khi hop le.
-    /// @tparam T Kieu so can doc (int hoac long long).
-    /// @param prompt Chuoi goi y in truoc khi doc.
-    /// @param errorMessage Thong bao loi in ra khi gia tri ngoai khoang.
-    /// @param minVal Gia tri toi thieu duoc chap nhan.
-    /// @param maxVal Gia tri toi da duoc chap nhan.
-    /// @param outValue Gia tri so doc duoc.
-    /// @return true neu doc duoc gia tri hop le, false neu nguoi dung nhan ESC.
-    template <typename T>
-    static bool readValidatedField(const std::string& prompt,
-                                   const std::string& errorMessage,
-                                   T minVal, T maxVal, T& outValue) {
-        std::string raw;
-        while (true) {
-            if (!readLine(prompt, raw)) {
-                return false;
-            }
-            if (Validation::parseNumberInRange(raw, minVal, maxVal, outValue)) {
-                return true;
-            }
-            printError(errorMessage);
-        }
-    }
-
-    /// @brief In bang danh sach sach gom 9 cot, to mau theo tinh trang.
-    /// @param books Danh sach sach can in.
-    static void printBookTable(const std::list<Book>& books);
-
-    /// @brief In bang danh sach ban doc gom 3 cot.
-    /// @param readers Danh sach ban doc can in.
-    static void printReaderTable(const std::list<Reader>& readers);
-
-    /// @brief In bang danh sach phieu muon gom 6 cot, to mau theo tinh trang.
-    /// @param loans Danh sach phieu muon can in.
-    static void printLoanTable(const std::list<Loan>& loans);
-
-    /// @brief Hoi nguoi dung co muon tiep tuc chuc nang khac hay thoat chuong trinh.
-    /// @return true neu chon tiep tuc (1), false neu chon thoat (0) hoac nhan ESC.
-    static bool askContinue();
-
-private:
-    /// @brief Doc mot phim tu ban phim ma khong can Enter.
-    /// @return Ma phim (ky tu in duoc 32..126, Enter chuan hoa ve '\n',
-    /// BACKSPACE_KEY, ESC_KEY), hoac -1 neu la phim chuc nang/mui ten can bo qua.
-    static int readKey();
+/// Bang mau Windows Console (gia tri thuoc tinh cua SetConsoleTextAttribute).
+enum class ConsoleColor {
+    BLACK = 0,
+    BLUE = 1,
+    GREEN = 2,
+    CYAN = 3,
+    RED = 4,
+    MAGENTA = 5,
+    YELLOW = 6,
+    LIGHT_GRAY = 7,
+    GRAY = 8,
+    LIGHT_BLUE = 9,
+    LIGHT_GREEN = 10,
+    LIGHT_CYAN = 11,
+    LIGHT_RED = 12,
+    LIGHT_MAGENTA = 13,
+    LIGHT_YELLOW = 14,
+    WHITE = 15,
+    WHITE_ON_BLUE = 0x1F
 };
 
-#endif  // LIBRARY_CONSOLEUI_H
+/// Ket qua cua mot lan nhap lieu.
+enum class InputResult {
+    ACCEPTED,   ///< Du lieu hop le.
+    CANCELLED,  ///< Nguoi dung nhan ESC de huy.
+    INVALID     ///< Du lieu sai rang buoc (da in thong bao loi).
+};
+
+/// Mot o trong bang hien thi: noi dung + mau chu.
+struct TableCell {
+    std::string text;
+    ConsoleColor color;
+};
+
+/// Lop giao dien Console: mau sac, khung tieu de, bang, nhap lieu (che mat khau, ESC).
+/// Moi lenh phu thuoc Windows (<windows.h>, <conio.h>) chi nam trong ConsoleUI.cpp.
+class ConsoleUI {
+public:
+    ConsoleUI();
+    ~ConsoleUI();
+    ConsoleUI(const ConsoleUI&) = delete;
+    ConsoleUI& operator=(const ConsoleUI&) = delete;
+
+    /// Doi mau chu cho cac lan in tiep theo.
+    void setColor(ConsoleColor color) const;
+    /// Tra ve mau mac dinh (xam nhat tren nen den).
+    void resetColor() const;
+    /// Xoa man hinh.
+    void clearScreen() const;
+    /// Dat tieu de cua so console.
+    void setWindowTitle(const std::string& title) const;
+
+    /// In khung dau '*' kem tieu de o giua (vd: DANG NHAP HE THONG).
+    void printTitleBox(const std::string& title) const;
+    /// In 1 dong voi mau chi dinh.
+    void printLine(const std::string& text, ConsoleColor color) const;
+    void printEmptyLine() const;
+    /// Thong bao thanh cong (xanh la).
+    void printSuccess(const std::string& message) const;
+    /// Thong bao loi (do).
+    void printError(const std::string& message) const;
+    /// Canh bao (vang).
+    void printWarning(const std::string& message) const;
+    /// Thong tin (xanh lo).
+    void printInfo(const std::string& message) const;
+    /// Goi y phim tat (xam).
+    void printHint(const std::string& message) const;
+    /// In 1 muc menu dang [key] text.
+    void printMenuItem(const std::string& key, const std::string& text) const;
+
+    /// In bang can cot: tieu de chu trang nen xanh duong, duong ke mau xam.
+    void printTable(const std::vector<std::string>& headers, const std::vector<int>& widths,
+                    const std::vector<std::vector<TableCell>>& rows) const;
+
+    /// Doc 1 dong tu ban phim. isMasked = true thi hien '*' (nhap mat khau).
+    /// Ho tro Backspace, bo qua phim mui ten / F1-F12.
+    /// Tra ve false neu nguoi dung nhan ESC.
+    bool readLine(const std::string& prompt, std::string& outText, bool isMasked = false) const;
+
+    /// Cho nguoi dung nhan 1 phim bat ky.
+    void waitForKey() const;
+
+    /// Function template: doc 1 truong va kiem tra bang parser (bool parser(raw, outValue)).
+    /// Neu sai rang buoc thi in errorMessage va tra ve INVALID de huy chuc nang.
+    template <typename T, typename Parser>
+    InputResult readValidatedField(const std::string& prompt, Parser parser, T& outValue,
+                                   const std::string& errorMessage) const {
+        std::string raw;
+        if (!readLine(prompt, raw)) {
+            return InputResult::CANCELLED;
+        }
+        if (!parser(raw, outValue)) {
+            printError(errorMessage);
+            return InputResult::INVALID;
+        }
+        return InputResult::ACCEPTED;
+    }
+
+    /// Cat chuoi cho vua do rong cot (them "..." neu qua dai).
+    static std::string fitText(const std::string& text, int width);
+
+private:
+    /// Doc 1 phim (khong hien thi). Tra ve ma phim.
+    int readKey() const;
+};
+
+#endif  // LIBRARY_CONSOLE_UI_H

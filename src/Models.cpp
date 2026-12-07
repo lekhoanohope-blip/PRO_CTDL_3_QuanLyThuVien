@@ -1,161 +1,130 @@
 #include "Models.h"
 
-#include <limits>
 #include <vector>
 
 #include "Validation.h"
 
+using namespace std;
+
 namespace {
 
-/// So truong cua moi dong trong cac file du lieu .txt.
-constexpr std::size_t ADMIN_FIELD_COUNT = 2;
-constexpr std::size_t BOOK_FIELD_COUNT = 9;
-constexpr std::size_t READER_FIELD_COUNT = 3;
-constexpr std::size_t LOAN_FIELD_COUNT = 6;
+constexpr size_t ADMIN_FIELD_COUNT = 2;
+constexpr size_t BOOK_FIELD_COUNT = 9;
+constexpr size_t READER_FIELD_COUNT = 3;
+constexpr size_t LOAN_FIELD_COUNT = 6;
 
-/// Gia tri nho nhat cho cac truong so.
-constexpr long long MIN_PRICE = 1;
-constexpr int MIN_PUBLICATION_YEAR = 1000;
-constexpr int MIN_PAGE_COUNT = 1;
 constexpr int MIN_STATUS_VALUE = 0;
-constexpr int MIN_LOAN_NUMBER = 1;
+constexpr int MAX_LOAN_NUMBER = 1000000000;
 
-/// Trang thai phieu muon: 0 = da tra, 1 = dang muon.
-constexpr int LOAN_STATUS_RETURNED = 0;
-constexpr int LOAN_STATUS_BORROWED = 1;
+/// Noi cac truong thanh 1 dong, phan cach bang FIELD_DELIMITER.
+string joinFields(const vector<string>& fields) {
+    string line;
+    for (size_t index = 0; index < fields.size(); ++index) {
+        if (index > 0) {
+            line += FIELD_DELIMITER;
+        }
+        line += fields[index];
+    }
+    return line;
+}
 
-/// Kiem tra chuoi truong van ban hop le: khong rong va khong chua '|'.
-bool isValidTextField(const std::string& value) {
-    return !isBlank(value) && !containsDelimiter(value);
+/// Tach dong va trim tung truong; tra ve false neu so truong sai.
+bool splitAndTrim(const string& line, size_t expectedCount, vector<string>& outFields) {
+    outFields = Validation::splitLine(Validation::removeCarriageReturn(line), FIELD_DELIMITER);
+    if (outFields.size() != expectedCount) {
+        return false;
+    }
+    for (string& field : outFields) {
+        field = Validation::trim(field);
+    }
+    return true;
 }
 
 }  // namespace
 
-// ---------------------------------------------------------------- ServiceResult
+// ============================================================================
+// Admin
+// ============================================================================
 
-ServiceResult::ServiceResult(bool ok, const std::string& text)
-    : success(ok), message(text) {
-}
+Admin::Admin() = default;
 
-ServiceResult ServiceResult::ok(const std::string& message) {
-    ServiceResult result;
-    result.success = true;
-    result.message = message;
-    return result;
-}
+Admin::Admin(const string& user, const string& password) : m_user(user), m_password(password) {}
 
-ServiceResult ServiceResult::fail(const std::string& message) {
-    ServiceResult result;
-    result.success = false;
-    result.message = message;
-    return result;
-}
-
-// ---------------------------------------------------------------- Admin
-
-Admin::Admin() : m_user(""), m_password("") {
-}
-
-Admin::Admin(const std::string& user, const std::string& password)
-    : m_user(trim(user)), m_password(trim(password)) {
-}
-
-const std::string& Admin::getUser() const {
+const string& Admin::getKey() const {
     return m_user;
 }
 
-const std::string& Admin::getPassword() const {
-    return m_password;
-}
-
-bool Admin::setUser(const std::string& user) {
-    if (!isValidTextField(user)) {
-        return false;
-    }
-    m_user = user;
-    return true;
-}
-
-bool Admin::setPassword(const std::string& password) {
-    if (!isValidTextField(password)) {
-        return false;
-    }
-    m_password = password;
-    return true;
-}
-
-std::string Admin::getKey() const {
+const string& Admin::getUser() const {
     return m_user;
 }
 
-bool Admin::isValid() const {
-    return isValidTextField(m_user) && isValidTextField(m_password);
+bool Admin::checkPassword(const string& password) const {
+    return m_password == password;
 }
 
-std::string Admin::serialize() const {
-    return m_user + FIELD_DELIMITER + m_password;
+string Admin::serialize() const {
+    return joinFields({m_user, m_password});
 }
 
-std::string Admin::getEntityType() const {
+string Admin::getEntityType() const {
     return "Admin";
 }
 
-bool Admin::fromFileLine(const std::string& line, Admin& outAdmin) {
-    const std::vector<std::string> fields = splitLine(line, FIELD_DELIMITER);
-    if (fields.size() != ADMIN_FIELD_COUNT) {
+bool Admin::fromFileLine(const string& line, Admin& outAdmin) {
+    enum AdminField { USER_NAME, PASSWORD };
+
+    vector<string> fields;
+    if (!splitAndTrim(line, ADMIN_FIELD_COUNT, fields)) {
         return false;
     }
-    const std::string user = trim(fields[0]);
-    const std::string password = trim(fields[1]);
-    if (!isValidTextField(user) || !isValidTextField(password)) {
+    if (fields[USER_NAME].empty() || fields[PASSWORD].empty()) {
         return false;
     }
-    outAdmin = Admin(user, password);
+    outAdmin = Admin(fields[USER_NAME], fields[PASSWORD]);
     return true;
 }
 
-// ---------------------------------------------------------------- Book
+// ============================================================================
+// Book
+// ============================================================================
 
 Book::Book()
-    : m_maSach(""),
-      m_tenSach(""),
-      m_tacGia(""),
-      m_nhaXuatBan(""),
-      m_giaBan(0),
-      m_namPhatHanh(0),
-      m_soTrang(0),
+    : m_giaBan(MIN_BOOK_PRICE),
+      m_namPhatHanh(MIN_PUBLISH_YEAR),
+      m_soTrang(MIN_PAGE_COUNT),
       m_ngayNhapKho(),
-      m_tinhTrang(0) {
-}
+      m_tinhTrang(BOOK_STATUS_AVAILABLE) {}
 
-Book::Book(const std::string& maSach, const std::string& tenSach,
-           const std::string& tacGia, const std::string& nhaXuatBan,
-           long long giaBan, int namPhatHanh, int soTrang,
+Book::Book(const string& maSach, const string& tenSach, const string& tacGia,
+           const string& nhaXuatBan, long long giaBan, int namPhatHanh, int soTrang,
            const Date& ngayNhapKho, int tinhTrang)
-    : m_maSach(trim(maSach)),
-      m_tenSach(trim(tenSach)),
-      m_tacGia(trim(tacGia)),
-      m_nhaXuatBan(trim(nhaXuatBan)),
+    : m_maSach(maSach),
+      m_tenSach(tenSach),
+      m_tacGia(tacGia),
+      m_nhaXuatBan(nhaXuatBan),
       m_giaBan(giaBan),
       m_namPhatHanh(namPhatHanh),
       m_soTrang(soTrang),
       m_ngayNhapKho(ngayNhapKho),
-      m_tinhTrang(tinhTrang) {
-}
+      m_tinhTrang(tinhTrang) {}
 
-const std::string& Book::getMaSach() const {
+const string& Book::getKey() const {
     return m_maSach;
 }
 
-const std::string& Book::getTenSach() const {
+const string& Book::getMaSach() const {
+    return m_maSach;
+}
+
+const string& Book::getTenSach() const {
     return m_tenSach;
 }
 
-const std::string& Book::getTacGia() const {
+const string& Book::getTacGia() const {
     return m_tacGia;
 }
 
-const std::string& Book::getNhaXuatBan() const {
+const string& Book::getNhaXuatBan() const {
     return m_nhaXuatBan;
 }
 
@@ -179,69 +148,8 @@ int Book::getTinhTrang() const {
     return m_tinhTrang;
 }
 
-bool Book::setMaSach(const std::string& maSach) {
-    if (!isValidTextField(maSach)) {
-        return false;
-    }
-    m_maSach = maSach;
-    return true;
-}
-
-bool Book::setTenSach(const std::string& tenSach) {
-    if (!isValidTextField(tenSach)) {
-        return false;
-    }
-    m_tenSach = tenSach;
-    return true;
-}
-
-bool Book::setTacGia(const std::string& tacGia) {
-    if (!isValidTextField(tacGia)) {
-        return false;
-    }
-    m_tacGia = tacGia;
-    return true;
-}
-
-bool Book::setNhaXuatBan(const std::string& nhaXuatBan) {
-    if (!isValidTextField(nhaXuatBan)) {
-        return false;
-    }
-    m_nhaXuatBan = nhaXuatBan;
-    return true;
-}
-
-bool Book::setGiaBan(long long giaBan) {
-    if (giaBan < MIN_PRICE) {
-        return false;
-    }
-    m_giaBan = giaBan;
-    return true;
-}
-
-bool Book::setNamPhatHanh(int namPhatHanh) {
-    const int currentYear = Date::today().getYear();
-    if (namPhatHanh < MIN_PUBLICATION_YEAR || namPhatHanh > currentYear) {
-        return false;
-    }
-    m_namPhatHanh = namPhatHanh;
-    return true;
-}
-
-bool Book::setSoTrang(int soTrang) {
-    if (soTrang < MIN_PAGE_COUNT) {
-        return false;
-    }
-    m_soTrang = soTrang;
-    return true;
-}
-
-bool Book::setNgayNhapKho(const Date& ngayNhapKho) {
-    if (!ngayNhapKho.isValid() || Date::today() < ngayNhapKho) {
-        return false;
-    }
-    m_ngayNhapKho = ngayNhapKho;
-    return true;
+bool Book::isAvailable() const {
+    return m_tinhTrang == BOOK_STATUS_AVAILABLE;
 }
 
 bool Book::setTinhTrang(int tinhTrang) {
@@ -252,106 +160,65 @@ bool Book::setTinhTrang(int tinhTrang) {
     return true;
 }
 
-std::string Book::getKey() const {
-    return m_maSach;
+string Book::serialize() const {
+    return joinFields({m_maSach, m_tenSach, m_tacGia, m_nhaXuatBan, to_string(m_giaBan),
+                       to_string(m_namPhatHanh), to_string(m_soTrang), m_ngayNhapKho.toString(),
+                       to_string(m_tinhTrang)});
 }
 
-bool Book::isValid() const {
-    if (!isValidTextField(m_maSach) || !isValidTextField(m_tenSach) ||
-        !isValidTextField(m_tacGia) || !isValidTextField(m_nhaXuatBan)) {
-        return false;
-    }
-    if (m_giaBan < MIN_PRICE || m_soTrang < MIN_PAGE_COUNT ||
-        m_tinhTrang < MIN_STATUS_VALUE) {
-        return false;
-    }
-    if (m_namPhatHanh < MIN_PUBLICATION_YEAR ||
-        m_namPhatHanh > Date::today().getYear()) {
-        return false;
-    }
-    if (!m_ngayNhapKho.isValid() || Date::today() < m_ngayNhapKho) {
-        return false;
-    }
-    return true;
+string Book::getEntityType() const {
+    return "Sach";
 }
 
-std::string Book::serialize() const {
-    return m_maSach + FIELD_DELIMITER + m_tenSach + FIELD_DELIMITER +
-           m_tacGia + FIELD_DELIMITER + m_nhaXuatBan + FIELD_DELIMITER +
-           std::to_string(m_giaBan) + FIELD_DELIMITER +
-           std::to_string(m_namPhatHanh) + FIELD_DELIMITER +
-           std::to_string(m_soTrang) + FIELD_DELIMITER +
-           m_ngayNhapKho.toString() + FIELD_DELIMITER +
-           std::to_string(m_tinhTrang);
-}
+bool Book::fromFileLine(const string& line, Book& outBook) {
+    enum BookField { MA, TEN, TAC_GIA, NXB, GIA, NAM, SO_TRANG, NGAY_NHAP, TINH_TRANG };
 
-std::string Book::getEntityType() const {
-    return "Book";
-}
-
-bool Book::fromFileLine(const std::string& line, Book& outBook) {
-    const std::vector<std::string> fields = splitLine(line, FIELD_DELIMITER);
-    if (fields.size() != BOOK_FIELD_COUNT) {
+    vector<string> fields;
+    if (!splitAndTrim(line, BOOK_FIELD_COUNT, fields)) {
         return false;
     }
-    const std::string maSach = trim(fields[0]);
-    const std::string tenSach = trim(fields[1]);
-    const std::string tacGia = trim(fields[2]);
-    const std::string nhaXuatBan = trim(fields[3]);
-    if (!isValidTextField(maSach) || !isValidTextField(tenSach) ||
-        !isValidTextField(tacGia) || !isValidTextField(nhaXuatBan)) {
+    if (fields[MA].empty() || fields[TEN].empty() || fields[TAC_GIA].empty() ||
+        fields[NXB].empty()) {
         return false;
     }
+
     long long giaBan = 0;
-    if (!parseNumberInRange<long long>(
-            trim(fields[4]), MIN_PRICE,
-            std::numeric_limits<long long>::max(), giaBan)) {
-        return false;
-    }
     int namPhatHanh = 0;
-    if (!parseNumberInRange<int>(trim(fields[5]), MIN_PUBLICATION_YEAR,
-                                 Date::today().getYear(), namPhatHanh)) {
-        return false;
-    }
     int soTrang = 0;
-    if (!parseNumberInRange<int>(trim(fields[6]), MIN_PAGE_COUNT,
-                                 std::numeric_limits<int>::max(), soTrang)) {
-        return false;
-    }
-    Date ngayNhapKho;
-    if (!Date::fromString(trim(fields[7]), ngayNhapKho)) {
-        return false;
-    }
-    if (Date::today() < ngayNhapKho) {
-        return false;
-    }
     int tinhTrang = 0;
-    if (!parseNumberInRange<int>(trim(fields[8]), MIN_STATUS_VALUE,
-                                 std::numeric_limits<int>::max(), tinhTrang)) {
+    Date ngayNhapKho;
+    if (!parseNumberInRange<long long>(fields[GIA], MIN_BOOK_PRICE, MAX_BOOK_PRICE, giaBan) ||
+        !parseNumberInRange<int>(fields[NAM], MIN_PUBLISH_YEAR, MAX_VALID_YEAR, namPhatHanh) ||
+        !parseNumberInRange<int>(fields[SO_TRANG], MIN_PAGE_COUNT, MAX_PAGE_COUNT, soTrang) ||
+        !parseNumberInRange<int>(fields[TINH_TRANG], MIN_STATUS_VALUE, MAX_LOAN_NUMBER,
+                                 tinhTrang) ||
+        !Date::fromString(fields[NGAY_NHAP], ngayNhapKho)) {
         return false;
     }
-    outBook = Book(maSach, tenSach, tacGia, nhaXuatBan, giaBan, namPhatHanh,
+
+    outBook = Book(fields[MA], fields[TEN], fields[TAC_GIA], fields[NXB], giaBan, namPhatHanh,
                    soTrang, ngayNhapKho, tinhTrang);
     return true;
 }
 
-// ---------------------------------------------------------------- Reader
+// ============================================================================
+// Reader
+// ============================================================================
 
-Reader::Reader() : m_maBanDoc(""), m_hoTen(""), m_ngayDangKy() {
-}
+Reader::Reader() = default;
 
-Reader::Reader(const std::string& maBanDoc, const std::string& hoTen,
-               const Date& ngayDangKy)
-    : m_maBanDoc(trim(maBanDoc)),
-      m_hoTen(trim(hoTen)),
-      m_ngayDangKy(ngayDangKy) {
-}
+Reader::Reader(const string& maBanDoc, const string& hoTen, const Date& ngayDangKy)
+    : m_maBanDoc(maBanDoc), m_hoTen(hoTen), m_ngayDangKy(ngayDangKy) {}
 
-const std::string& Reader::getMaBanDoc() const {
+const string& Reader::getKey() const {
     return m_maBanDoc;
 }
 
-const std::string& Reader::getHoTen() const {
+const string& Reader::getMaBanDoc() const {
+    return m_maBanDoc;
+}
+
+const string& Reader::getHoTen() const {
     return m_hoTen;
 }
 
@@ -359,105 +226,62 @@ const Date& Reader::getNgayDangKy() const {
     return m_ngayDangKy;
 }
 
-bool Reader::setMaBanDoc(const std::string& maBanDoc) {
-    if (!isValidTextField(maBanDoc)) {
-        return false;
-    }
-    m_maBanDoc = maBanDoc;
-    return true;
+string Reader::serialize() const {
+    return joinFields({m_maBanDoc, m_hoTen, m_ngayDangKy.toString()});
 }
 
-bool Reader::setHoTen(const std::string& hoTen) {
-    if (!isValidTextField(hoTen)) {
-        return false;
-    }
-    m_hoTen = hoTen;
-    return true;
+string Reader::getEntityType() const {
+    return "BanDoc";
 }
 
-bool Reader::setNgayDangKy(const Date& ngayDangKy) {
-    if (!ngayDangKy.isValid() || Date::today() < ngayDangKy) {
-        return false;
-    }
-    m_ngayDangKy = ngayDangKy;
-    return true;
-}
+bool Reader::fromFileLine(const string& line, Reader& outReader) {
+    enum ReaderField { MA, HO_TEN, NGAY_DANG_KY };
 
-std::string Reader::getKey() const {
-    return m_maBanDoc;
-}
-
-bool Reader::isValid() const {
-    if (!isValidTextField(m_maBanDoc) || !isValidTextField(m_hoTen)) {
-        return false;
-    }
-    if (!m_ngayDangKy.isValid() || Date::today() < m_ngayDangKy) {
-        return false;
-    }
-    return true;
-}
-
-std::string Reader::serialize() const {
-    return m_maBanDoc + FIELD_DELIMITER + m_hoTen + FIELD_DELIMITER +
-           m_ngayDangKy.toString();
-}
-
-std::string Reader::getEntityType() const {
-    return "Reader";
-}
-
-bool Reader::fromFileLine(const std::string& line, Reader& outReader) {
-    const std::vector<std::string> fields = splitLine(line, FIELD_DELIMITER);
-    if (fields.size() != READER_FIELD_COUNT) {
-        return false;
-    }
-    const std::string maBanDoc = trim(fields[0]);
-    const std::string hoTen = trim(fields[1]);
-    if (!isValidTextField(maBanDoc) || !isValidTextField(hoTen)) {
+    vector<string> fields;
+    if (!splitAndTrim(line, READER_FIELD_COUNT, fields)) {
         return false;
     }
     Date ngayDangKy;
-    if (!Date::fromString(trim(fields[2]), ngayDangKy)) {
+    if (fields[MA].empty() || fields[HO_TEN].empty() ||
+        !Date::fromString(fields[NGAY_DANG_KY], ngayDangKy)) {
         return false;
     }
-    if (Date::today() < ngayDangKy) {
-        return false;
-    }
-    outReader = Reader(maBanDoc, hoTen, ngayDangKy);
+    outReader = Reader(fields[MA], fields[HO_TEN], ngayDangKy);
     return true;
 }
 
-// ---------------------------------------------------------------- Loan
+// ============================================================================
+// Loan
+// ============================================================================
 
 Loan::Loan()
-    : m_soPhieuMuon(0),
-      m_maBanDoc(""),
-      m_maSach(""),
+    : m_soPhieuMuon(FIRST_LOAN_NUMBER),
       m_ngayMuon(),
       m_ngayPhaiTra(),
-      m_tinhTrang(0) {
-}
+      m_tinhTrang(LOAN_STATUS_BORROWING) {}
 
-Loan::Loan(int soPhieuMuon, const std::string& maBanDoc,
-           const std::string& maSach, const Date& ngayMuon,
+Loan::Loan(int soPhieuMuon, const string& maBanDoc, const string& maSach, const Date& ngayMuon,
            const Date& ngayPhaiTra, int tinhTrang)
     : m_soPhieuMuon(soPhieuMuon),
-      m_maBanDoc(trim(maBanDoc)),
-      m_maSach(trim(maSach)),
+      m_maBanDoc(maBanDoc),
+      m_maSach(maSach),
       m_ngayMuon(ngayMuon),
       m_ngayPhaiTra(ngayPhaiTra),
-      m_tinhTrang(tinhTrang) {
+      m_tinhTrang(tinhTrang) {}
+
+int Loan::getKey() const {
+    return m_soPhieuMuon;
 }
 
 int Loan::getSoPhieuMuon() const {
     return m_soPhieuMuon;
 }
 
-const std::string& Loan::getMaBanDoc() const {
+const string& Loan::getMaBanDoc() const {
     return m_maBanDoc;
 }
 
-const std::string& Loan::getMaSach() const {
+const string& Loan::getMaSach() const {
     return m_maSach;
 }
 
@@ -473,118 +297,71 @@ int Loan::getTinhTrang() const {
     return m_tinhTrang;
 }
 
-bool Loan::setSoPhieuMuon(int soPhieuMuon) {
-    if (soPhieuMuon < MIN_LOAN_NUMBER) {
-        return false;
-    }
-    m_soPhieuMuon = soPhieuMuon;
-    return true;
-}
-
-bool Loan::setMaBanDoc(const std::string& maBanDoc) {
-    if (!isValidTextField(maBanDoc)) {
-        return false;
-    }
-    m_maBanDoc = maBanDoc;
-    return true;
-}
-
-bool Loan::setMaSach(const std::string& maSach) {
-    if (!isValidTextField(maSach)) {
-        return false;
-    }
-    m_maSach = maSach;
-    return true;
-}
-
-bool Loan::setNgayMuon(const Date& ngayMuon) {
-    if (!ngayMuon.isValid()) {
-        return false;
-    }
-    m_ngayMuon = ngayMuon;
-    return true;
-}
-
-bool Loan::setNgayPhaiTra(const Date& ngayPhaiTra) {
-    if (!ngayPhaiTra.isValid()) {
-        return false;
-    }
-    m_ngayPhaiTra = ngayPhaiTra;
-    return true;
+bool Loan::isBorrowing() const {
+    return m_tinhTrang != LOAN_STATUS_RETURNED;
 }
 
 bool Loan::setTinhTrang(int tinhTrang) {
-    if (tinhTrang != LOAN_STATUS_RETURNED &&
-        tinhTrang != LOAN_STATUS_BORROWED) {
+    if (tinhTrang != LOAN_STATUS_RETURNED && tinhTrang != LOAN_STATUS_BORROWING) {
         return false;
     }
     m_tinhTrang = tinhTrang;
     return true;
 }
 
-int Loan::getKey() const {
-    return m_soPhieuMuon;
+string Loan::serialize() const {
+    return joinFields({to_string(m_soPhieuMuon), m_maBanDoc, m_maSach, m_ngayMuon.toString(),
+                       m_ngayPhaiTra.toString(), to_string(m_tinhTrang)});
 }
 
-bool Loan::isValid() const {
-    if (m_soPhieuMuon < MIN_LOAN_NUMBER) {
-        return false;
-    }
-    if (!isValidTextField(m_maBanDoc) || !isValidTextField(m_maSach)) {
-        return false;
-    }
-    if (!m_ngayMuon.isValid() || !m_ngayPhaiTra.isValid()) {
-        return false;
-    }
-    if (m_tinhTrang != LOAN_STATUS_RETURNED &&
-        m_tinhTrang != LOAN_STATUS_BORROWED) {
-        return false;
-    }
-    return true;
+string Loan::getEntityType() const {
+    return "PhieuMuon";
 }
 
-std::string Loan::serialize() const {
-    return std::to_string(m_soPhieuMuon) + FIELD_DELIMITER + m_maBanDoc +
-           FIELD_DELIMITER + m_maSach + FIELD_DELIMITER +
-           m_ngayMuon.toString() + FIELD_DELIMITER +
-           m_ngayPhaiTra.toString() + FIELD_DELIMITER +
-           std::to_string(m_tinhTrang);
-}
+bool Loan::fromFileLine(const string& line, Loan& outLoan) {
+    enum LoanField { SO_PHIEU, MA_BAN_DOC, MA_SACH, NGAY_MUON, NGAY_PHAI_TRA, TINH_TRANG };
 
-std::string Loan::getEntityType() const {
-    return "Loan";
-}
-
-bool Loan::fromFileLine(const std::string& line, Loan& outLoan) {
-    const std::vector<std::string> fields = splitLine(line, FIELD_DELIMITER);
-    if (fields.size() != LOAN_FIELD_COUNT) {
+    vector<string> fields;
+    if (!splitAndTrim(line, LOAN_FIELD_COUNT, fields)) {
         return false;
     }
     int soPhieuMuon = 0;
-    if (!parseNumberInRange<int>(trim(fields[0]), MIN_LOAN_NUMBER,
-                                 std::numeric_limits<int>::max(),
-                                 soPhieuMuon)) {
-        return false;
-    }
-    const std::string maBanDoc = trim(fields[1]);
-    const std::string maSach = trim(fields[2]);
-    if (!isValidTextField(maBanDoc) || !isValidTextField(maSach)) {
-        return false;
-    }
-    Date ngayMuon;
-    if (!Date::fromString(trim(fields[3]), ngayMuon)) {
-        return false;
-    }
-    Date ngayPhaiTra;
-    if (!Date::fromString(trim(fields[4]), ngayPhaiTra)) {
-        return false;
-    }
     int tinhTrang = 0;
-    if (!parseNumberInRange<int>(trim(fields[5]), LOAN_STATUS_RETURNED,
-                                 LOAN_STATUS_BORROWED, tinhTrang)) {
+    Date ngayMuon;
+    Date ngayPhaiTra;
+    if (fields[MA_BAN_DOC].empty() || fields[MA_SACH].empty() ||
+        !parseNumberInRange<int>(fields[SO_PHIEU], FIRST_LOAN_NUMBER, MAX_LOAN_NUMBER,
+                                 soPhieuMuon) ||
+        !parseNumberInRange<int>(fields[TINH_TRANG], LOAN_STATUS_RETURNED, LOAN_STATUS_BORROWING,
+                                 tinhTrang) ||
+        !Date::fromString(fields[NGAY_MUON], ngayMuon) ||
+        !Date::fromString(fields[NGAY_PHAI_TRA], ngayPhaiTra) || ngayPhaiTra < ngayMuon) {
         return false;
     }
-    outLoan = Loan(soPhieuMuon, maBanDoc, maSach, ngayMuon, ngayPhaiTra,
+    outLoan = Loan(soPhieuMuon, fields[MA_BAN_DOC], fields[MA_SACH], ngayMuon, ngayPhaiTra,
                    tinhTrang);
     return true;
+}
+
+// ============================================================================
+// ServiceResult
+// ============================================================================
+
+ServiceResult::ServiceResult(bool isOk, const string& message)
+    : m_isSuccess(isOk), m_message(message) {}
+
+ServiceResult ServiceResult::success(const string& message) {
+    return ServiceResult(true, message);
+}
+
+ServiceResult ServiceResult::failure(const string& message) {
+    return ServiceResult(false, message);
+}
+
+bool ServiceResult::isSuccess() const {
+    return m_isSuccess;
+}
+
+const string& ServiceResult::getMessage() const {
+    return m_message;
 }

@@ -2,55 +2,83 @@
 
 #include <cctype>
 
-std::string trim(const std::string& text) {
-    std::size_t first = 0;
-    while (first < text.size() &&
-           std::isspace(static_cast<unsigned char>(text[first]))) {
-        ++first;
+using namespace std;
+
+namespace {
+
+const string WHITESPACE_CHARACTERS = " \t\r\n";
+constexpr char CARRIAGE_RETURN = '\r';
+constexpr char THOUSANDS_SEPARATOR = '.';
+constexpr size_t THOUSANDS_GROUP_SIZE = 3;
+
+}  // namespace
+
+string Validation::trim(const string& text) {
+    const size_t first = text.find_first_not_of(WHITESPACE_CHARACTERS);
+    if (first == string::npos) {
+        return "";
     }
-    std::size_t last = text.size();
-    while (last > first &&
-           std::isspace(static_cast<unsigned char>(text[last - 1]))) {
-        --last;
-    }
-    return text.substr(first, last - first);
+    const size_t last = text.find_last_not_of(WHITESPACE_CHARACTERS);
+    return text.substr(first, last - first + 1);
 }
 
-bool isBlank(const std::string& text) {
+bool Validation::isBlank(const string& text) {
     return trim(text).empty();
 }
 
-bool containsDelimiter(const std::string& text) {
-    return text.find(FIELD_DELIMITER) != std::string::npos;
+bool Validation::containsDelimiter(const string& text) {
+    return text.find(FIELD_DELIMITER) != string::npos;
 }
 
-std::string toLower(const std::string& text) {
-    std::string lowered = text;
-    for (char& ch : lowered) {
-        ch = static_cast<char>(
-            std::tolower(static_cast<unsigned char>(ch)));
+bool Validation::isValidTextField(const string& text) {
+    return !isBlank(text) && !containsDelimiter(text);
+}
+
+string Validation::toLower(const string& text) {
+    string result = text;
+    for (char& character : result) {
+        character = static_cast<char>(tolower(static_cast<unsigned char>(character)));
     }
-    return lowered;
+    return result;
 }
 
-std::vector<std::string> splitLine(const std::string& line,
-                                   char delimiter) {
-    // Loai bo ky tu '\r' cuoi dong (file CRLF) truoc khi tach de
-    // truong cuoi cung khong dinh '\r'.
-    const std::string cleaned =
-        (!line.empty() && line.back() == '\r')
-            ? line.substr(0, line.size() - 1)
-            : line;
-    std::vector<std::string> fields;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t delimiterPos = cleaned.find(delimiter, start);
-        if (delimiterPos == std::string::npos) {
-            fields.push_back(cleaned.substr(start));
-            break;
+bool Validation::containsIgnoreCase(const string& text, const string& keyword) {
+    return toLower(text).find(toLower(trim(keyword))) != string::npos;
+}
+
+vector<string> Validation::splitLine(const string& line, char delimiter) {
+    vector<string> fields;
+    string current;
+    for (const char character : line) {
+        if (character == delimiter) {
+            fields.push_back(current);
+            current.clear();
+        } else {
+            current += character;
         }
-        fields.push_back(cleaned.substr(start, delimiterPos - start));
-        start = delimiterPos + 1;
     }
+    fields.push_back(current);
     return fields;
+}
+
+string Validation::removeCarriageReturn(const string& line) {
+    if (!line.empty() && line[line.size() - 1] == CARRIAGE_RETURN) {
+        return line.substr(0, line.size() - 1);
+    }
+    return line;
+}
+
+string Validation::formatThousands(long long value) {
+    const bool isNegative = value < 0;
+    string digits = to_string(isNegative ? -value : value);
+    string result;
+    size_t counter = 0;
+    for (size_t index = digits.size(); index > 0; --index) {
+        result.insert(result.begin(), digits[index - 1]);
+        ++counter;
+        if (counter % THOUSANDS_GROUP_SIZE == 0 && index > 1) {
+            result.insert(result.begin(), THOUSANDS_SEPARATOR);
+        }
+    }
+    return isNegative ? "-" + result : result;
 }
